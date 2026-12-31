@@ -190,29 +190,29 @@ class MathExpert {
     );
   }
 
-  /// Frequency display label in easy Hinglish.
+  /// Frequency display label in simple English.
   static String frequencyLabel(String frequency) {
     switch (frequency) {
       case 'daily':
-        return 'Rozana (Daily)';
+        return 'Daily';
       case 'monthly':
-        return 'Mahine (Monthly)';
+        return 'Monthly';
       case 'weekly':
       default:
-        return 'Hafta (Weekly)';
+        return 'Weekly';
     }
   }
 
-  /// Compact unit suffix for EMI display (e.g., `/ hafta`).
+  /// Compact unit suffix for EMI display (e.g., `/ week`).
   static String frequencyUnit(String frequency) {
     switch (frequency) {
       case 'daily':
-        return 'din';
+        return 'day';
       case 'monthly':
-        return 'mahina';
+        return 'month';
       case 'weekly':
       default:
-        return 'hafta';
+        return 'week';
     }
   }
 

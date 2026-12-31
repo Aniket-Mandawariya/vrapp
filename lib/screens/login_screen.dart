@@ -5,7 +5,7 @@ import '../models/app_user.dart';
 import '../services/supabase_service.dart';
 import '../theme/app_theme.dart';
 
-/// Profile Selector ("Papa" / "Partner") + Elder-friendly 4-digit PIN keypad.
+/// Profile Selector ("Vijay Kumar" / "Partner") + 4-digit PIN keypad + PIN Reset system.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -41,6 +41,9 @@ class _LoginScreenState extends State<LoginScreen> {
   void _autoSelectFirstUser() {
     if (_selectedUser == null && _service.users.isNotEmpty) {
       _selectedUser = _service.users.first;
+    } else if (_selectedUser != null) {
+      final updated = _service.users.where((u) => u.id == _selectedUser!.id);
+      if (updated.isNotEmpty) _selectedUser = updated.first;
     }
   }
 
@@ -86,9 +89,34 @@ class _LoginScreenState extends State<LoginScreen> {
     } else {
       HapticFeedback.heavyImpact();
       setState(() {
-        _error = 'Galat PIN! Kripya sahi 4-digit PIN dalein.';
+        _error = 'Incorrect PIN. Please enter the correct 4-digit PIN.';
         _pin = '';
       });
+    }
+  }
+
+  Future<void> _openPinResetSheet() async {
+    final user = _selectedUser;
+    if (user == null) return;
+
+    final updated = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => PinResetSheet(user: user),
+    );
+
+    if (updated == true && mounted) {
+      setState(() {
+        _pin = '';
+        _error = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('PIN updated successfully for ${user.name}.'),
+          backgroundColor: AppColors.green,
+        ),
+      );
     }
   }
 
@@ -110,7 +138,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   // Logo & Header
                   Column(
                     children: [
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                       Container(
                         width: 108,
                         height: 108,
@@ -137,7 +165,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: 4),
                       const Text(
-                        'Apna Digital Bahi-Khata',
+                        'Digital Loan & EMI Ledger',
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w500,
@@ -147,20 +175,21 @@ class _LoginScreenState extends State<LoginScreen> {
                     ],
                   ),
 
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 22),
 
-                  // 2-Button Profile Selector
                   if (_service.isLoading && users.isEmpty)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 32),
-                      child: CircularProgressIndicator(color: AppColors.primary),
+                      child:
+                          CircularProgressIndicator(color: AppColors.primary),
                     )
                   else if (users.isEmpty)
                     Container(
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
                         color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+                        borderRadius:
+                            BorderRadius.circular(AppTheme.cardRadius),
                         border: Border.all(color: AppColors.divider),
                       ),
                       child: Column(
@@ -170,7 +199,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           const SizedBox(height: 10),
                           Text(
                             _service.errorMessage ??
-                                'Supabase users table se data nahi mila.',
+                                'No user profiles found in Supabase.',
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                               fontSize: 14,
@@ -181,17 +210,18 @@ class _LoginScreenState extends State<LoginScreen> {
                           ElevatedButton.icon(
                             onPressed: _service.refreshAll,
                             icon: const Icon(Icons.refresh_rounded),
-                            label: const Text('Dobara Koshish Karein'),
+                            label: const Text('Retry'),
                           ),
                         ],
                       ),
                     )
                   else ...[
+                    // 2-Button Profile Selector
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         const Text(
-                          'Kaun login kar raha hai?',
+                          'Select Your Profile',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 16,
@@ -221,9 +251,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                   borderRadius: BorderRadius.circular(16),
                                   child: AnimatedContainer(
                                     duration: const Duration(milliseconds: 180),
-                                    height: 68,
+                                    height: 64,
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: 14),
+                                        horizontal: 10),
                                     decoration: BoxDecoration(
                                       color: selected
                                           ? AppColors.primary
@@ -248,15 +278,15 @@ class _LoginScreenState extends State<LoginScreen> {
                                           color: selected
                                               ? Colors.white
                                               : AppColors.primary,
-                                          size: 24,
+                                          size: 22,
                                         ),
-                                        const SizedBox(width: 8),
+                                        const SizedBox(width: 6),
                                         Flexible(
                                           child: Text(
                                             user.name,
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
-                                              fontSize: 18,
+                                              fontSize: 16,
                                               fontWeight: FontWeight.w800,
                                               color: selected
                                                   ? Colors.white
@@ -275,17 +305,17 @@ class _LoginScreenState extends State<LoginScreen> {
                       ],
                     ),
 
-                    const SizedBox(height: 26),
+                    const SizedBox(height: 22),
 
                     // PIN Dots
                     Column(
                       children: [
                         Text(
                           _selectedUser != null
-                              ? '${_selectedUser!.name} ka 4-digit PIN dalein'
-                              : '4-digit PIN dalein',
+                              ? 'Enter 4-digit PIN for ${_selectedUser!.name}'
+                              : 'Enter 4-digit PIN',
                           style: const TextStyle(
-                            fontSize: 15,
+                            fontSize: 14,
                             fontWeight: FontWeight.w600,
                             color: AppColors.textSecondary,
                           ),
@@ -297,7 +327,8 @@ class _LoginScreenState extends State<LoginScreen> {
                             final filled = index < _pin.length;
                             return AnimatedContainer(
                               duration: const Duration(milliseconds: 140),
-                              margin: const EdgeInsets.symmetric(horizontal: 10),
+                              margin:
+                                  const EdgeInsets.symmetric(horizontal: 10),
                               width: 22,
                               height: 22,
                               decoration: BoxDecoration(
@@ -317,12 +348,13 @@ class _LoginScreenState extends State<LoginScreen> {
                             );
                           }),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
                         SizedBox(
                           height: 22,
                           child: _error != null
                               ? Text(
                                   _error!,
+                                  textAlign: TextAlign.center,
                                   style: const TextStyle(
                                     color: AppColors.red,
                                     fontSize: 13,
@@ -334,21 +366,216 @@ class _LoginScreenState extends State<LoginScreen> {
                       ],
                     ),
 
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
 
-                    // Big Elder-Friendly Keypad
                     _PinKeypad(
                       onDigit: _onDigitTap,
                       onBackspace: _onBackspace,
                       onClear: _onClear,
                     ),
+
+                    TextButton.icon(
+                      onPressed: _openPinResetSheet,
+                      icon: const Icon(Icons.lock_reset_rounded, size: 18),
+                      label: const Text(
+                        'Forgot / Reset PIN?',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                   ],
 
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 4),
                 ],
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Reusable 4-digit PIN Reset / Change PIN modal sheet.
+class PinResetSheet extends StatefulWidget {
+  final AppUser user;
+  final bool requireCurrentPin;
+
+  const PinResetSheet({
+    super.key,
+    required this.user,
+    this.requireCurrentPin = false,
+  });
+
+  @override
+  State<PinResetSheet> createState() => _PinResetSheetState();
+}
+
+class _PinResetSheetState extends State<PinResetSheet> {
+  final _oldPinController = TextEditingController();
+  final _newPinController = TextEditingController();
+  final _confirmPinController = TextEditingController();
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _oldPinController.dispose();
+    _newPinController.dispose();
+    _confirmPinController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final oldPin = _oldPinController.text.trim();
+    final newPin = _newPinController.text.trim();
+    final confirmPin = _confirmPinController.text.trim();
+
+    if (widget.requireCurrentPin && oldPin != widget.user.pinCode) {
+      setState(() => _error = 'Current PIN is incorrect.');
+      return;
+    }
+    if (newPin.length != 4 || int.tryParse(newPin) == null) {
+      setState(() => _error = 'New PIN must be exactly 4 digits.');
+      return;
+    }
+    if (newPin != confirmPin) {
+      setState(() => _error = 'New PIN and Confirm PIN do not match.');
+      return;
+    }
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+
+    try {
+      await SupabaseService.instance.updateUserPin(
+        user: widget.user,
+        newPin: newPin,
+      );
+      HapticFeedback.mediumImpact();
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (e) {
+      setState(() {
+        _error = 'Failed to update PIN: $e';
+        _saving = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return Container(
+      margin: const EdgeInsets.only(top: 40),
+      padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottomInset),
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 44,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: AppColors.divider,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              widget.requireCurrentPin ? 'Change PIN' : 'Reset PIN',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Profile: ${widget.user.name}',
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.primary,
+              ),
+            ),
+            const SizedBox(height: 16),
+            if (widget.requireCurrentPin) ...[
+              TextField(
+                controller: _oldPinController,
+                obscureText: true,
+                maxLength: 4,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'Current 4-Digit PIN',
+                  prefixIcon: Icon(Icons.lock_outline_rounded),
+                  counterText: '',
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            TextField(
+              controller: _newPinController,
+              obscureText: true,
+              maxLength: 4,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: 'New 4-Digit PIN',
+                prefixIcon: Icon(Icons.pin_rounded),
+                counterText: '',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _confirmPinController,
+              obscureText: true,
+              maxLength: 4,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: 'Confirm New PIN',
+                prefixIcon: Icon(Icons.check_circle_outline_rounded),
+                counterText: '',
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                _error!,
+                style: const TextStyle(
+                  color: AppColors.red,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+            const SizedBox(height: 18),
+            SizedBox(
+              height: 52,
+              child: ElevatedButton.icon(
+                onPressed: _saving ? null : _submit,
+                icon: _saving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.save_rounded),
+                label: Text(_saving ? 'Saving...' : 'Save New PIN'),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -380,7 +607,7 @@ class _PinKeypad extends StatelessWidget {
       child: Column(
         children: rows.map((row) {
           return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.only(bottom: 10),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: row.map((key) {
@@ -430,7 +657,7 @@ class _KeypadButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Container(
-          height: 62,
+          height: 60,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),

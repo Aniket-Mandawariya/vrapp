@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/installment.dart';
 import '../models/loan.dart';
@@ -10,8 +11,10 @@ import '../utils/whatsapp_helper.dart';
 import '../widgets/emi_payment_modal.dart';
 
 /// Loan Detail / Digital EMI Card
-/// Summary strip: Diya | Haath mein diya | File Charge | Kul Jama | Baki
-/// Full EMI Schedule: Kist 1..N with Partial Math, Undo/Audit Trail & WhatsApp Parchi.
+/// Includes:
+/// - Summary strip (Loan Amount | Net Disbursed | File Charge | Total Paid | Balance)
+/// - Smart Delete System (1-step if unpaid; PIN-protected safety guard if paid)
+/// - Full EMI Schedule (EMI 1..N) with Partial Math, Undo/Audit Trail & WhatsApp Receipt
 class LoanDetailScreen extends StatelessWidget {
   final String loanId;
 
@@ -28,7 +31,7 @@ class LoanDetailScreen extends StatelessWidget {
         if (loan == null) {
           return Scaffold(
             appBar: AppBar(title: const Text('EMI Card')),
-            body: const Center(child: Text('Yeh loan nahi mila.')),
+            body: const Center(child: Text('Loan not found.')),
           );
         }
 
@@ -68,7 +71,7 @@ class LoanDetailScreen extends StatelessWidget {
                 icon: const Icon(Icons.call_rounded, color: AppColors.primary),
               ),
               IconButton(
-                tooltip: 'Poora Hisaab (WhatsApp)',
+                tooltip: 'Full Statement (WhatsApp)',
                 onPressed: () => WhatsAppHelper.sendFullStatement(
                   loan: loan,
                   installments: installments,
@@ -78,12 +81,61 @@ class LoanDetailScreen extends StatelessWidget {
                 ),
                 icon: const Icon(Icons.chat_rounded, color: AppColors.green),
               ),
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.more_vert_rounded),
+                onSelected: (value) async {
+                  if (value == 'toggle_status') {
+                    final next = loan.isActive ? 'closed' : 'active';
+                    await _confirmToggleStatus(context, service, loan, next);
+                  } else if (value == 'delete') {
+                    await _smartDeleteLoan(context, service, loan, summary);
+                  }
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'toggle_status',
+                    child: Row(
+                      children: [
+                        Icon(
+                          loan.isActive
+                              ? Icons.check_circle_outline_rounded
+                              : Icons.replay_rounded,
+                          size: 20,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(loan.isActive ? 'Close Loan' : 'Reopen Loan'),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'delete',
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.delete_outline_rounded,
+                          size: 20,
+                          color: AppColors.red,
+                        ),
+                        SizedBox(width: 10),
+                        Text(
+                          'Delete Loan',
+                          style: TextStyle(
+                            color: AppColors.red,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
           body: ListView(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
             children: [
-              // Clean Summary Card
+              // Summary Card
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -97,12 +149,12 @@ class LoanDetailScreen extends StatelessWidget {
                     Row(
                       children: [
                         _MiniStat(
-                          label: 'Diya (Principal)',
+                          label: 'Loan Amount',
                           value: Formatters.inr(loan.principalAmount),
                         ),
                         const SizedBox(width: 8),
                         _MiniStat(
-                          label: 'Haath mein diya',
+                          label: 'Net Disbursed',
                           value: Formatters.inr(loan.netDisbursed),
                         ),
                         const SizedBox(width: 8),
@@ -117,14 +169,14 @@ class LoanDetailScreen extends StatelessWidget {
                     Row(
                       children: [
                         _MiniStat(
-                          label: 'Kul Jama',
+                          label: 'Total Paid',
                           value: Formatters.inr(summary.totalPaid),
                           color: AppColors.green,
                           bgColor: AppColors.greenSoft,
                         ),
                         const SizedBox(width: 8),
                         _MiniStat(
-                          label: 'Total Baki',
+                          label: 'Pending Balance',
                           value: Formatters.inr(summary.totalPending),
                           color: summary.totalPending > 0
                               ? AppColors.red
@@ -141,7 +193,7 @@ class LoanDetailScreen extends StatelessWidget {
                       Align(
                         alignment: Alignment.centerLeft,
                         child: Text(
-                          'Zamanatdar: ${loan.guarantorName}',
+                          'Guarantor: ${loan.guarantorName}',
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -154,7 +206,7 @@ class LoanDetailScreen extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'Progress: ${summary.paidCount}/${loan.totalInstallments} Kist Paid',
+                          'Progress: ${summary.paidCount}/${loan.totalInstallments} EMIs Paid',
                           style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
@@ -162,7 +214,7 @@ class LoanDetailScreen extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          'Kamai: ${Formatters.inr(loan.totalKamai)}',
+                          'Profit: ${Formatters.inr(loan.totalKamai)}',
                           style: AppTheme.moneyStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
@@ -177,7 +229,7 @@ class LoanDetailScreen extends StatelessWidget {
 
               const SizedBox(height: 18),
               const Text(
-                'Full EMI Schedule (Kist Card)',
+                'Full EMI Schedule',
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
@@ -186,18 +238,18 @@ class LoanDetailScreen extends StatelessWidget {
               ),
               const SizedBox(height: 10),
 
-              ...installments.map((kist) {
+              ...installments.map((emi) {
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: _InstallmentCard(
                     loan: loan,
-                    installment: kist,
-                    remainingKists: summary.remainingKists,
+                    installment: emi,
+                    remainingEmis: summary.remainingKists,
                     totalPending: summary.totalPending,
-                    collectedByName: kist.collectedBy != null
-                        ? service.userNameById(kist.collectedBy)
+                    collectedByName: emi.collectedBy != null
+                        ? service.userNameById(emi.collectedBy)
                         : null,
-                    onUndo: () => _confirmUndo(context, service, kist),
+                    onUndo: () => _confirmUndo(context, service, emi),
                   ),
                 );
               }),
@@ -208,6 +260,187 @@ class LoanDetailScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _confirmToggleStatus(
+    BuildContext context,
+    SupabaseService service,
+    Loan loan,
+    String nextStatus,
+  ) async {
+    final closing = nextStatus == 'closed';
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(closing ? 'Close Loan?' : 'Reopen Loan?'),
+        content: Text(
+          closing
+              ? 'This will move ${loan.customerName}\'s loan to the Closed list while keeping all payment history safe.'
+              : 'This will move ${loan.customerName}\'s loan back to the Active list.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(closing ? 'Close Loan' : 'Reopen'),
+          ),
+        ],
+      ),
+    );
+    if (confirm == true) {
+      await service.updateLoanStatus(loan.id, nextStatus);
+    }
+  }
+
+  /// Smart Loan Delete System:
+  /// - No payments yet -> simple confirmation dialog.
+  /// - Payments already collected -> PIN-protected warning dialog with Close Loan option.
+  Future<void> _smartDeleteLoan(
+    BuildContext context,
+    SupabaseService service,
+    Loan loan,
+    LoanSummary summary,
+  ) async {
+    final hasPayments = summary.totalPaid > 0;
+    final currentUser = service.currentUser;
+
+    if (!hasPayments) {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Delete Loan?'),
+          content: Text(
+            'No payments have been collected yet for ${loan.customerName}.\n\nDelete this loan and all ${loan.totalInstallments} scheduled EMIs permanently?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.red,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Delete Permanently'),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true) return;
+    } else {
+      final pinController = TextEditingController();
+      String? pinError;
+
+      final action = await showDialog<String>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            title: const Row(
+              children: [
+                Icon(Icons.warning_amber_rounded, color: AppColors.red),
+                SizedBox(width: 8),
+                Expanded(child: Text('Smart Delete Guard')),
+              ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '${Formatters.inr(summary.totalPaid)} has already been collected (${summary.paidCount}/${loan.totalInstallments} EMIs paid) for ${loan.customerName}.',
+                  style: const TextStyle(fontSize: 14),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Tip: Choose "Close Loan" to keep safe audit history. To permanently delete, enter your 4-digit PIN below.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: pinController,
+                  obscureText: true,
+                  maxLength: 4,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: InputDecoration(
+                    labelText: 'Enter ${currentUser?.name ?? 'Your'} PIN',
+                    prefixIcon: const Icon(Icons.lock_outline_rounded),
+                    counterText: '',
+                    errorText: pinError,
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop('cancel'),
+                child: const Text('Cancel'),
+              ),
+              OutlinedButton(
+                onPressed: () => Navigator.of(ctx).pop('close'),
+                child: const Text('Close Loan'),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  if (currentUser != null &&
+                      pinController.text.trim() != currentUser.pinCode) {
+                    setDialogState(() => pinError = 'Incorrect PIN');
+                    return;
+                  }
+                  Navigator.of(ctx).pop('delete');
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.red,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Delete'),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      if (action == 'close') {
+        await service.updateLoanStatus(loan.id, 'closed');
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Loan closed safely.')),
+          );
+        }
+        return;
+      }
+      if (action != 'delete') return;
+    }
+
+    try {
+      await service.deleteLoanPermanently(loan.id);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${loan.customerName}\'s loan has been deleted.'),
+            backgroundColor: AppColors.primary,
+          ),
+        );
+        Navigator.of(context).pop();
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Delete failed: $e'),
+            backgroundColor: AppColors.red,
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _confirmUndo(
     BuildContext context,
     SupabaseService service,
@@ -216,14 +449,14 @@ class LoanDetailScreen extends StatelessWidget {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Kist #${installment.emiNumber} Undo Karein?'),
+        title: Text('Undo EMI #${installment.emiNumber}?'),
         content: const Text(
-          'Yeh payment delete nahi hoga, safe audit note ke saath wapas Pending mark ho jayega.',
+          'This payment will be reversed and marked as Pending with an audit note.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Nahi'),
+            child: const Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(ctx).pop(true),
@@ -231,7 +464,7 @@ class LoanDetailScreen extends StatelessWidget {
               backgroundColor: AppColors.red,
               foregroundColor: Colors.white,
             ),
-            child: const Text('Haan, Undo Karein'),
+            child: const Text('Yes, Undo'),
           ),
         ],
       ),
@@ -301,7 +534,7 @@ class _MiniStat extends StatelessWidget {
 class _InstallmentCard extends StatelessWidget {
   final Loan loan;
   final Installment installment;
-  final int remainingKists;
+  final int remainingEmis;
   final double totalPending;
   final String? collectedByName;
   final VoidCallback onUndo;
@@ -309,7 +542,7 @@ class _InstallmentCard extends StatelessWidget {
   const _InstallmentCard({
     required this.loan,
     required this.installment,
-    required this.remainingKists,
+    required this.remainingEmis,
     required this.totalPending,
     this.collectedByName,
     required this.onUndo,
@@ -337,7 +570,7 @@ class _InstallmentCard extends StatelessWidget {
             ? 'PARTIAL'
             : (isOverdue
                 ? '${installment.daysOverdue}d LATE'
-                : (installment.isDueToday ? 'AAJ DUE' : 'DUE')));
+                : (installment.isDueToday ? 'DUE TODAY' : 'DUE')));
 
     return Container(
       decoration: BoxDecoration(
@@ -355,7 +588,6 @@ class _InstallmentCard extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
         child: Row(
           children: [
-            // EMI Number Circle
             Container(
               width: 44,
               height: 44,
@@ -375,8 +607,6 @@ class _InstallmentCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-
-            // Details
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -413,7 +643,7 @@ class _InstallmentCard extends StatelessWidget {
                   const SizedBox(height: 3),
                   if (isPartial)
                     Text(
-                      'Mila: ${Formatters.inr(installment.paidAmount)} • Baki: ${Formatters.inr(installment.remainingAmount)}',
+                      'Paid: ${Formatters.inr(installment.paidAmount)} • Left: ${Formatters.inr(installment.remainingAmount)}',
                       style: AppTheme.moneyStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
@@ -450,14 +680,12 @@ class _InstallmentCard extends StatelessWidget {
                 ],
               ),
             ),
-
-            // Right Action
             if (!isPaid)
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   IconButton(
-                    tooltip: 'Reminder',
+                    tooltip: 'Send Reminder',
                     onPressed: () => WhatsAppHelper.sendDueReminder(
                       loan: loan,
                       installment: installment,
@@ -485,7 +713,7 @@ class _InstallmentCard extends StatelessWidget {
                       ),
                     ),
                     child: const Text(
-                      'Jama',
+                      'Pay',
                       style:
                           TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
                     ),
@@ -497,12 +725,12 @@ class _InstallmentCard extends StatelessWidget {
                 icon: const Icon(Icons.more_horiz_rounded,
                     color: AppColors.textMuted),
                 onSelected: (v) {
-                  if (v == 'parchi') {
-                    WhatsAppHelper.sendEmiParchi(
+                  if (v == 'receipt') {
+                    WhatsAppHelper.sendEmiReceipt(
                       loan: loan,
                       installment: installment,
                       justPaidAmount: installment.paidAmount,
-                      remainingKists: remainingKists,
+                      remainingEmis: remainingEmis,
                       totalRemainingBalance: totalPending,
                     );
                   } else if (v == 'undo') {
@@ -511,13 +739,13 @@ class _InstallmentCard extends StatelessWidget {
                 },
                 itemBuilder: (_) => const [
                   PopupMenuItem(
-                    value: 'parchi',
+                    value: 'receipt',
                     child: Row(
                       children: [
                         Icon(Icons.chat_rounded,
                             size: 18, color: AppColors.green),
                         SizedBox(width: 8),
-                        Text('WhatsApp Parchi'),
+                        Text('WhatsApp Receipt'),
                       ],
                     ),
                   ),

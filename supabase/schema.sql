@@ -7,7 +7,7 @@
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 -- ---------------------------------------------------------------------
--- 1. USERS TABLE (Simple 2-user PIN login: Papa & Partner)
+-- 1. USERS TABLE (Simple 2-user PIN login: Vijay Kumar & Partner)
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.users (
     id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -52,7 +52,7 @@ CREATE INDEX IF NOT EXISTS idx_loans_start_date ON public.loans(start_date DESC)
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.installments (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    loan_id         UUID NOT NULL REFERENCES public.loans(id) ON DELETE RESTRICT,
+    loan_id         UUID NOT NULL REFERENCES public.loans(id) ON DELETE CASCADE,
     emi_number      INT NOT NULL CHECK (emi_number > 0),
     due_date        DATE NOT NULL,
     expected_amount NUMERIC(14, 2) NOT NULL CHECK (expected_amount >= 0),
@@ -124,20 +124,24 @@ END $$;
 -- ---------------------------------------------------------------------
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 
-GRANT SELECT ON TABLE public.users TO anon, authenticated, service_role;
-GRANT SELECT, INSERT, UPDATE ON TABLE public.loans TO anon, authenticated, service_role;
-GRANT SELECT, INSERT, UPDATE ON TABLE public.installments TO anon, authenticated, service_role;
+GRANT SELECT, UPDATE ON TABLE public.users TO anon, authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.loans TO anon, authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.installments TO anon, authenticated, service_role;
 
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.loans ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.installments ENABLE ROW LEVEL SECURITY;
 
--- Users
+-- Users (SELECT + UPDATE for PIN reset system)
 DROP POLICY IF EXISTS "users_select_all" ON public.users;
 CREATE POLICY "users_select_all" ON public.users
     FOR SELECT TO anon, authenticated USING (true);
 
--- Loans (no hard DELETE — use status = 'closed')
+DROP POLICY IF EXISTS "users_update_all" ON public.users;
+CREATE POLICY "users_update_all" ON public.users
+    FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+
+-- Loans (Full CRUD; smart delete confirmation handled in app)
 DROP POLICY IF EXISTS "loans_select_all" ON public.loans;
 CREATE POLICY "loans_select_all" ON public.loans
     FOR SELECT TO anon, authenticated USING (true);
@@ -150,7 +154,11 @@ DROP POLICY IF EXISTS "loans_update_all" ON public.loans;
 CREATE POLICY "loans_update_all" ON public.loans
     FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
 
--- Installments (no hard DELETE — use status = 'cancelled' or undo to pending)
+DROP POLICY IF EXISTS "loans_delete_all" ON public.loans;
+CREATE POLICY "loans_delete_all" ON public.loans
+    FOR DELETE TO anon, authenticated USING (true);
+
+-- Installments (Full CRUD)
 DROP POLICY IF EXISTS "installments_select_all" ON public.installments;
 CREATE POLICY "installments_select_all" ON public.installments
     FOR SELECT TO anon, authenticated USING (true);
@@ -163,11 +171,17 @@ DROP POLICY IF EXISTS "installments_update_all" ON public.installments;
 CREATE POLICY "installments_update_all" ON public.installments
     FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
 
+DROP POLICY IF EXISTS "installments_delete_all" ON public.installments;
+CREATE POLICY "installments_delete_all" ON public.installments
+    FOR DELETE TO anon, authenticated USING (true);
+
 -- ---------------------------------------------------------------------
--- 6. SEED DEFAULT 2 USERS (Safe upsert; keeps existing PINs untouched)
+-- 6. SEED / MIGRATE DEFAULT 2 USERS (Vijay Kumar & Partner)
 -- ---------------------------------------------------------------------
+UPDATE public.users SET name = 'Vijay Kumar' WHERE name = 'Papa';
+
 INSERT INTO public.users (name, pin_code, role)
 VALUES
-    ('Papa', '1234', 'owner'),
+    ('Vijay Kumar', '1234', 'owner'),
     ('Partner', '5678', 'partner')
 ON CONFLICT (name) DO NOTHING;

@@ -8,10 +8,9 @@ import '../utils/formatters.dart';
 import '../utils/whatsapp_helper.dart';
 import '../widgets/emi_payment_modal.dart';
 import 'loan_detail_screen.dart';
+import 'login_screen.dart';
 
-/// Tab 1: Aaj / Home Dashboard
-/// Hero Card: Aaj ka Collection | Market mein Baki | Total Kamai
-/// Smart Due Lists: Aaj Due | Overdue (Red) | Aane Wale
+/// Tab 1: Today / Home Dashboard
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -33,7 +32,7 @@ class _HomeScreenState extends State<HomeScreen> {
         final collectedToday = service.todayCollected;
         final dueTodayTotal = service.todayDueTotal;
         final marketPending = service.marketPending;
-        final totalKamai = service.totalKamai;
+        final totalProfit = service.totalKamai;
 
         final dueTodayList = service.dueTodayInstallments;
         final overdueList = service.overdueInstallments;
@@ -112,6 +111,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     label: Text(
                       user.name,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontWeight: FontWeight.w700,
                         color: AppColors.primary,
@@ -119,7 +119,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     backgroundColor: AppColors.primaryLight,
                     side: const BorderSide(color: AppColors.primaryBorder),
-                    onPressed: () => _confirmSwitchUser(context, service),
+                    onPressed: () => _openProfileMenu(context, service),
                   ),
                 ),
             ],
@@ -146,7 +146,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Aaj ka Collection',
+                        "Today's Collection",
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -182,16 +182,16 @@ class _HomeScreenState extends State<HomeScreen> {
                         children: [
                           Expanded(
                             child: _HeroMetricBox(
-                              label: 'Market mein Baki',
+                              label: 'Total Pending',
                               value: Formatters.inr(marketPending),
                             ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: _HeroMetricBox(
-                              label: 'Total Kamai',
-                              value: Formatters.inr(totalKamai),
-                              subLabel: 'File + Interest',
+                              label: 'Total Profit',
+                              value: Formatters.inr(totalProfit),
+                              subLabel: 'File Charge + Interest',
                             ),
                           ),
                         ],
@@ -206,7 +206,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Row(
                   children: [
                     _DueFilterPill(
-                      label: 'Aaj Due (${dueTodayList.length})',
+                      label: 'Due Today (${dueTodayList.length})',
                       selected: _dueTab == 'today',
                       activeColor: AppColors.amberText,
                       activeBg: AppColors.amberSoft,
@@ -222,7 +222,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     const SizedBox(width: 8),
                     _DueFilterPill(
-                      label: 'Aane Wale (${upcomingList.length})',
+                      label: 'Upcoming (${upcomingList.length})',
                       selected: _dueTab == 'upcoming',
                       activeColor: AppColors.primary,
                       activeBg: AppColors.primaryLight,
@@ -263,30 +263,93 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<void> _confirmSwitchUser(
+  Future<void> _openProfileMenu(
     BuildContext context,
     SupabaseService service,
   ) async {
-    final confirm = await showDialog<bool>(
+    final user = service.currentUser;
+    if (user == null) return;
+
+    await showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Profile Badlein?'),
-        content: Text(
-          'Abhi "${service.currentUser?.name ?? ''}" login hain. Switch karein?',
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Nahi'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Haan, Switch Karein'),
-          ),
-        ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 44,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: AppColors.divider,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              user.name,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            Text(
+              user.role == 'owner' ? 'Owner Account' : 'Partner Account',
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              height: 50,
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  Navigator.of(ctx).pop();
+                  final ok = await showModalBottomSheet<bool>(
+                    context: context,
+                    isScrollControlled: true,
+                    backgroundColor: Colors.transparent,
+                    builder: (_) => PinResetSheet(
+                      user: user,
+                      requireCurrentPin: true,
+                    ),
+                  );
+                  if (ok == true && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Your PIN has been changed.'),
+                        backgroundColor: AppColors.green,
+                      ),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.lock_reset_rounded),
+                label: const Text('Change PIN'),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 50,
+              child: ElevatedButton.icon(
+                onPressed: () async {
+                  Navigator.of(ctx).pop();
+                  await service.logout();
+                },
+                icon: const Icon(Icons.switch_account_rounded),
+                label: const Text('Switch Profile / Sign Out'),
+              ),
+            ),
+          ],
+        ),
       ),
     );
-    if (confirm == true) await service.logout();
   }
 }
 
@@ -465,7 +528,7 @@ class _DueInstallmentCard extends StatelessWidget {
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            'Kist #${installment.emiNumber}/${loan.totalInstallments}',
+                            'EMI #${installment.emiNumber}/${loan.totalInstallments}',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
@@ -476,7 +539,7 @@ class _DueInstallmentCard extends StatelessWidget {
                         const SizedBox(width: 6),
                         Text(
                           isOverdue
-                              ? '${installment.daysOverdue} din late'
+                              ? '${installment.daysOverdue}d overdue'
                               : Formatters.shortDate(installment.dueDate),
                           style: TextStyle(
                             fontSize: 12,
@@ -536,7 +599,7 @@ class _DueInstallmentCard extends StatelessWidget {
                   ),
                 ),
                 child: const Text(
-                  'Jama',
+                  'Pay',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
                 ),
               ),
@@ -556,9 +619,9 @@ class _EmptyDueCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final msg = switch (tab) {
-      'overdue' => 'Koi Overdue Kist nahi hai 🎉',
-      'upcoming' => 'Abhi koi aane wali kist nahi hai',
-      _ => 'Aaj koi Kist due nahi hai',
+      'overdue' => 'No overdue EMIs',
+      'upcoming' => 'No upcoming EMIs',
+      _ => 'No EMIs due today',
     };
 
     return Container(
@@ -587,7 +650,7 @@ class _EmptyDueCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Naya loan banane ke liye niche (+) button dabayein.',
+            'Tap the (+) button below to create a new loan.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
           ),

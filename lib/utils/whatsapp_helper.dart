@@ -4,7 +4,7 @@ import '../models/installment.dart';
 import '../models/loan.dart';
 import 'formatters.dart';
 
-/// 1-tap Call and WhatsApp receipt ("Parchi"), reminder & full EMI schedule launcher.
+/// 1-tap Call and WhatsApp receipt, reminder & full EMI statement launcher.
 class WhatsAppHelper {
   WhatsAppHelper._();
 
@@ -25,28 +25,28 @@ class WhatsAppHelper {
   }
 
   /// Receipt sent right after collecting a full or partial EMI payment.
-  static Future<bool> sendEmiParchi({
+  static Future<bool> sendEmiReceipt({
     required Loan loan,
     required Installment installment,
     required double justPaidAmount,
-    required int remainingKists,
+    required int remainingEmis,
     required double totalRemainingBalance,
   }) {
     final statusLine = installment.isPaid
-        ? 'Kist #${installment.emiNumber}/${loan.totalInstallments} — PAID ✅'
-        : 'Kist #${installment.emiNumber}/${loan.totalInstallments} — PARTIAL (Baki: ${Formatters.inr(installment.remainingAmount)})';
+        ? 'EMI #${installment.emiNumber}/${loan.totalInstallments} — PAID'
+        : 'EMI #${installment.emiNumber}/${loan.totalInstallments} — PARTIAL (Remaining: ${Formatters.inr(installment.remainingAmount)})';
 
     final buffer = StringBuffer()
-      ..writeln('🙏 *VR Jeevan — EMI Parchi*')
+      ..writeln('*VR Jeevan — Payment Receipt*')
       ..writeln('━━━━━━━━━━━━━━━━━━')
-      ..writeln('Naam: *${loan.customerName}*')
-      ..writeln('Tarikh: *${Formatters.date(DateTime.now())}*')
-      ..writeln('Kist: *$statusLine*')
-      ..writeln('Aaj Jama: *${Formatters.inr(justPaidAmount)}*')
+      ..writeln('Name: *${loan.customerName}*')
+      ..writeln('Date: *${Formatters.date(DateTime.now())}*')
+      ..writeln('Installment: *$statusLine*')
+      ..writeln('Amount Paid: *${Formatters.inr(justPaidAmount)}*')
       ..writeln('Mode: *${installment.paymentMode ?? 'CASH'}*')
       ..writeln('━━━━━━━━━━━━━━━━━━')
-      ..writeln('Baki Kist: *$remainingKists / ${loan.totalInstallments}*')
-      ..writeln('Total Baki: *${Formatters.inr(totalRemainingBalance)}*');
+      ..writeln('Remaining EMIs: *$remainingEmis / ${loan.totalInstallments}*')
+      ..writeln('Total Balance: *${Formatters.inr(totalRemainingBalance)}*');
 
     if (installment.note != null && installment.note!.trim().isNotEmpty) {
       buffer.writeln('Note: ${installment.note!.trim()}');
@@ -54,39 +54,39 @@ class WhatsAppHelper {
 
     buffer
       ..writeln('')
-      ..writeln('Dhanyavaad! — VR Jeevan');
+      ..writeln('Thank you! — VR Jeevan');
 
     return _openWhatsApp(loan.phone, buffer.toString());
   }
 
-  /// Polite Hinglish reminder for a due or overdue installment.
+  /// Polite English reminder for a due or overdue installment.
   static Future<bool> sendDueReminder({
     required Loan loan,
     required Installment installment,
     required double totalRemainingBalance,
   }) {
-    final overdueText = installment.isOverdue
-        ? ' (${installment.daysOverdue} din late)'
-        : (installment.isDueToday ? ' (Aaj due hai)' : '');
+    final statusNote = installment.isOverdue
+        ? ' (${installment.daysOverdue} days overdue)'
+        : (installment.isDueToday ? ' (Due today)' : '');
 
     final buffer = StringBuffer()
-      ..writeln('🙏 Namaste *${loan.customerName}* ji,')
+      ..writeln('Hello *${loan.customerName}*,')
       ..writeln('')
       ..writeln(
-        'Aapki Kist *#${installment.emiNumber}/${loan.totalInstallments}*$overdueText ki yaad-dilani hai:',
+        'This is a gentle reminder for EMI *#${installment.emiNumber}/${loan.totalInstallments}*$statusNote:',
       )
       ..writeln('━━━━━━━━━━━━━━━━━━')
       ..writeln('Due Date: *${Formatters.date(installment.dueDate)}*')
-      ..writeln('Kist Amount: *${Formatters.inr(installment.remainingAmount)}*')
-      ..writeln('Kul Baki: *${Formatters.inr(totalRemainingBalance)}*')
+      ..writeln('EMI Amount: *${Formatters.inr(installment.remainingAmount)}*')
+      ..writeln('Total Balance: *${Formatters.inr(totalRemainingBalance)}*')
       ..writeln('━━━━━━━━━━━━━━━━━━')
-      ..writeln('Kripya samay par bhugtan kar dein. Dhanyavaad!')
+      ..writeln('Please arrange the payment at your convenience. Thank you!')
       ..writeln('— *VR Jeevan*');
 
     return _openWhatsApp(loan.phone, buffer.toString());
   }
 
-  /// Full loan summary & EMI schedule ("Poora Hisaab").
+  /// Full loan summary & EMI schedule statement.
   static Future<bool> sendFullStatement({
     required Loan loan,
     required List<Installment> installments,
@@ -95,31 +95,31 @@ class WhatsAppHelper {
     required int paidCount,
   }) {
     final buffer = StringBuffer()
-      ..writeln('📒 *VR Jeevan — Poora Loan Hisaab*')
+      ..writeln('*VR Jeevan — Loan Statement*')
       ..writeln('━━━━━━━━━━━━━━━━━━')
-      ..writeln('Naam: *${loan.customerName}*')
-      ..writeln('Diya (Principal): *${Formatters.inr(loan.principalAmount)}*')
-      ..writeln('Kul Wapas: *${Formatters.inr(loan.totalRepayable)}*')
-      ..writeln('Jama Kist: *$paidCount / ${loan.totalInstallments}*')
-      ..writeln('Kul Jama: *${Formatters.inr(totalPaid)}*')
-      ..writeln('Baki Balance: *${Formatters.inr(totalPending)}*')
+      ..writeln('Name: *${loan.customerName}*')
+      ..writeln('Loan Amount: *${Formatters.inr(loan.principalAmount)}*')
+      ..writeln('Total Repayable: *${Formatters.inr(loan.totalRepayable)}*')
+      ..writeln('Paid EMIs: *$paidCount / ${loan.totalInstallments}*')
+      ..writeln('Total Paid: *${Formatters.inr(totalPaid)}*')
+      ..writeln('Remaining Balance: *${Formatters.inr(totalPending)}*')
       ..writeln('━━━━━━━━━━━━━━━━━━')
-      ..writeln('*Kist Schedule:*');
+      ..writeln('*EMI Schedule:*');
 
     final sorted = [...installments]
       ..sort((a, b) => a.emiNumber.compareTo(b.emiNumber));
     for (final k in sorted) {
-      final icon = k.isPaid
-          ? '✅'
-          : (k.isPartial ? '🟡' : (k.isOverdue ? '🔴' : '⏳'));
+      final tag = k.isPaid
+          ? 'PAID'
+          : (k.isPartial ? 'PARTIAL' : (k.isOverdue ? 'OVERDUE' : 'DUE'));
       buffer.writeln(
-        '$icon #${k.emiNumber} (${Formatters.shortDate(k.dueDate)}): ${Formatters.inr(k.paidAmount)} / ${Formatters.inr(k.expectedAmount)}',
+        '• #${k.emiNumber} (${Formatters.shortDate(k.dueDate)}): ${Formatters.inr(k.paidAmount)} / ${Formatters.inr(k.expectedAmount)} [$tag]',
       );
     }
 
     buffer
       ..writeln('')
-      ..writeln('Dhanyavaad! — VR Jeevan');
+      ..writeln('Thank you! — VR Jeevan');
 
     return _openWhatsApp(loan.phone, buffer.toString());
   }

@@ -45,7 +45,7 @@ class _MainShellState extends State<MainShell> {
         height: 66,
         child: FloatingActionButton(
           onPressed: _openAddLoan,
-          tooltip: 'Naya Loan',
+          tooltip: 'New Loan',
           backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
           elevation: 6,
@@ -65,14 +65,14 @@ class _MainShellState extends State<MainShell> {
           children: [
             _NavTabItem(
               icon: Icons.today_rounded,
-              label: 'Aaj',
+              label: 'Today',
               selected: _currentIndex == 0,
               onTap: () => setState(() => _currentIndex = 0),
             ),
             const SizedBox(width: 64),
             _NavTabItem(
               icon: Icons.account_balance_wallet_rounded,
-              label: 'Sabhi Loans',
+              label: 'All Loans',
               selected: _currentIndex == 1,
               onTap: () => setState(() => _currentIndex = 1),
             ),

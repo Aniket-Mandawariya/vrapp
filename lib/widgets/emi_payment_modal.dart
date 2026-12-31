@@ -8,14 +8,15 @@ import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import '../utils/whatsapp_helper.dart';
 
-/// 1-tap [Jama] bottom sheet supporting full or partial EMI payments.
-/// Shows auto-calculated remaining kist balance and 1-tap WhatsApp Parchi after saving.
+/// 1-tap [Pay] bottom sheet supporting full or partial EMI payments.
+/// Shows auto-calculated remaining balance and 1-tap WhatsApp Receipt after saving.
 Future<void> showEmiPaymentModal({
   required BuildContext context,
   required Loan loan,
   required Installment installment,
 }) async {
-  final result = await showModalBottomSheet<({Installment updated, double paidNow})>(
+  final result =
+      await showModalBottomSheet<({Installment updated, double paidNow})>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -27,11 +28,11 @@ Future<void> showEmiPaymentModal({
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (_) => _WhatsAppEmiParchiSheet(
+      builder: (_) => _WhatsAppReceiptSheet(
         loan: loan,
         installment: result.updated,
         paidNow: result.paidNow,
-        remainingKists: summary.remainingKists,
+        remainingEmis: summary.remainingKists,
         totalPending: summary.totalPending,
       ),
     );
@@ -78,7 +79,7 @@ class _EmiPaymentSheetState extends State<_EmiPaymentSheet> {
     final amount =
         double.tryParse(_amountController.text.replaceAll(',', '').trim());
     if (amount == null || amount <= 0) {
-      setState(() => _error = 'Sahi rashi (amount) dalein.');
+      setState(() => _error = 'Please enter a valid amount.');
       return;
     }
 
@@ -100,7 +101,7 @@ class _EmiPaymentSheetState extends State<_EmiPaymentSheet> {
       }
     } catch (e) {
       setState(() {
-        _error = 'Save nahi hua: $e';
+        _error = 'Could not save payment: $e';
         _saving = false;
       });
     }
@@ -143,7 +144,7 @@ class _EmiPaymentSheetState extends State<_EmiPaymentSheet> {
             ),
             const SizedBox(height: 2),
             Text(
-              'Kist #${widget.installment.emiNumber}/${widget.loan.totalInstallments} • Due ${Formatters.date(widget.installment.dueDate)}',
+              'EMI #${widget.installment.emiNumber}/${widget.loan.totalInstallments} • Due ${Formatters.date(widget.installment.dueDate)}',
               style: const TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
@@ -151,8 +152,6 @@ class _EmiPaymentSheetState extends State<_EmiPaymentSheet> {
               ),
             ),
             const SizedBox(height: 14),
-
-            // Auto-Math strip for partial vs full payment
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
@@ -164,7 +163,7 @@ class _EmiPaymentSheetState extends State<_EmiPaymentSheet> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'Is Kist mein Baki: ${Formatters.inr(rem)}',
+                    'Due in this EMI: ${Formatters.inr(rem)}',
                     style: AppTheme.moneyStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
@@ -173,7 +172,7 @@ class _EmiPaymentSheetState extends State<_EmiPaymentSheet> {
                   ),
                   if (afterPayment > 0.01)
                     Text(
-                      'Baad mein: ${Formatters.inr(afterPayment)}',
+                      'Left: ${Formatters.inr(afterPayment)}',
                       style: AppTheme.moneyStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
@@ -182,7 +181,7 @@ class _EmiPaymentSheetState extends State<_EmiPaymentSheet> {
                     )
                   else
                     const Text(
-                      'FULL PAID ✅',
+                      'FULL PAID',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
@@ -193,7 +192,6 @@ class _EmiPaymentSheetState extends State<_EmiPaymentSheet> {
               ),
             ),
             const SizedBox(height: 14),
-
             TextField(
               controller: _amountController,
               autofocus: true,
@@ -210,7 +208,7 @@ class _EmiPaymentSheetState extends State<_EmiPaymentSheet> {
               ),
               decoration: const InputDecoration(
                 prefixText: '₹ ',
-                labelText: 'Aaj Kitna Mila (Partial ya Full)',
+                labelText: 'Amount Received (Full or Partial)',
               ),
             ),
             const SizedBox(height: 10),
@@ -220,7 +218,7 @@ class _EmiPaymentSheetState extends State<_EmiPaymentSheet> {
               children: [
                 ActionChip(
                   label: Text(
-                    'Poora (${Formatters.inr(rem)})',
+                    'Full (${Formatters.inr(rem)})',
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
@@ -253,12 +251,11 @@ class _EmiPaymentSheetState extends State<_EmiPaymentSheet> {
               ],
             ),
             const SizedBox(height: 14),
-
             Row(
               children: [
                 Expanded(
                   child: _ModeButton(
-                    label: 'CASH (Nagad)',
+                    label: 'CASH',
                     selected: _paymentMode == 'CASH',
                     onTap: () => setState(() => _paymentMode = 'CASH'),
                   ),
@@ -274,16 +271,14 @@ class _EmiPaymentSheetState extends State<_EmiPaymentSheet> {
               ],
             ),
             const SizedBox(height: 14),
-
             TextField(
               controller: _noteController,
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(
                 labelText: 'Note (Optional)',
-                hintText: 'e.g., GPay se mila / Aadha kal dega',
+                hintText: 'e.g., Paid via Google Pay',
               ),
             ),
-
             if (_error != null) ...[
               const SizedBox(height: 10),
               Text(
@@ -294,7 +289,6 @@ class _EmiPaymentSheetState extends State<_EmiPaymentSheet> {
                 ),
               ),
             ],
-
             const SizedBox(height: 18),
             SizedBox(
               height: 54,
@@ -316,10 +310,10 @@ class _EmiPaymentSheetState extends State<_EmiPaymentSheet> {
                     : const Icon(Icons.check_circle_rounded),
                 label: Text(
                   _saving
-                      ? 'Save ho raha hai...'
+                      ? 'Saving...'
                       : (afterPayment > 0.01
-                          ? 'Save Partial Jama'
-                          : 'Mark Kist PAID'),
+                          ? 'Save Partial Payment'
+                          : 'Mark EMI Paid'),
                 ),
               ),
             ),
@@ -370,18 +364,18 @@ class _ModeButton extends StatelessWidget {
   }
 }
 
-class _WhatsAppEmiParchiSheet extends StatelessWidget {
+class _WhatsAppReceiptSheet extends StatelessWidget {
   final Loan loan;
   final Installment installment;
   final double paidNow;
-  final int remainingKists;
+  final int remainingEmis;
   final double totalPending;
 
-  const _WhatsAppEmiParchiSheet({
+  const _WhatsAppReceiptSheet({
     required this.loan,
     required this.installment,
     required this.paidNow,
-    required this.remainingKists,
+    required this.remainingEmis,
     required this.totalPending,
   });
 
@@ -411,7 +405,7 @@ class _WhatsAppEmiParchiSheet extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            installment.isPaid ? 'Kist Paid Ho Gayi!' : 'Partial Jama Save!',
+            installment.isPaid ? 'EMI Marked Paid!' : 'Partial Payment Saved!',
             style: const TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w800,
@@ -420,7 +414,7 @@ class _WhatsAppEmiParchiSheet extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            '${loan.customerName} • Kist #${installment.emiNumber}/${loan.totalInstallments}',
+            '${loan.customerName} • EMI #${installment.emiNumber}/${loan.totalInstallments}',
             style: const TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
@@ -438,7 +432,7 @@ class _WhatsAppEmiParchiSheet extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'Baki Kist: $remainingKists  •  Total Baki: ${Formatters.inr(totalPending)}',
+            'Remaining EMIs: $remainingEmis  •  Balance: ${Formatters.inr(totalPending)}',
             style: AppTheme.moneyStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
@@ -451,11 +445,11 @@ class _WhatsAppEmiParchiSheet extends StatelessWidget {
             height: 54,
             child: ElevatedButton.icon(
               onPressed: () async {
-                await WhatsAppHelper.sendEmiParchi(
+                await WhatsAppHelper.sendEmiReceipt(
                   loan: loan,
                   installment: installment,
                   justPaidAmount: paidNow,
-                  remainingKists: remainingKists,
+                  remainingEmis: remainingEmis,
                   totalRemainingBalance: totalPending,
                 );
                 if (context.mounted) Navigator.of(context).pop();
@@ -465,14 +459,14 @@ class _WhatsAppEmiParchiSheet extends StatelessWidget {
                 foregroundColor: Colors.white,
               ),
               icon: const Icon(Icons.chat_rounded),
-              label: const Text('Send WhatsApp Parchi'),
+              label: const Text('Send WhatsApp Receipt'),
             ),
           ),
           const SizedBox(height: 8),
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text(
-              'Done (Band Karein)',
+              'Done',
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,

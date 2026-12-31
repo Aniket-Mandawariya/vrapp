@@ -102,7 +102,7 @@ class _AddLoanScreenState extends State<AddLoanScreen> {
       setState(() => _saving = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Loan save nahi hua: $e')),
+          SnackBar(content: Text('Could not save loan: $e')),
         );
       }
     }
@@ -116,7 +116,7 @@ class _AddLoanScreenState extends State<AddLoanScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Naya Loan Banayein'),
+        title: const Text('Create New Loan'),
         leading: IconButton(
           icon: const Icon(Icons.close_rounded),
           onPressed: () => Navigator.of(context).pop(),
@@ -134,11 +134,11 @@ class _AddLoanScreenState extends State<AddLoanScreen> {
                   controller: _nameController,
                   textCapitalization: TextCapitalization.words,
                   decoration: const InputDecoration(
-                    labelText: 'Customer ka Naam *',
+                    labelText: 'Customer Name *',
                     prefixIcon: Icon(Icons.person_rounded),
                   ),
                   validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Naam likhein' : null,
+                      (v == null || v.trim().isEmpty) ? 'Enter customer name' : null,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -153,7 +153,7 @@ class _AddLoanScreenState extends State<AddLoanScreen> {
                   ),
                   validator: (v) {
                     final digits = (v ?? '').replaceAll(RegExp(r'\D'), '');
-                    return digits.length < 10 ? '10-digit number dalein' : null;
+                    return digits.length < 10 ? 'Enter 10-digit number' : null;
                   },
                 ),
                 const SizedBox(height: 12),
@@ -161,7 +161,7 @@ class _AddLoanScreenState extends State<AddLoanScreen> {
                   controller: _guarantorController,
                   textCapitalization: TextCapitalization.words,
                   decoration: const InputDecoration(
-                    labelText: 'Zamanatdar / Guarantor (Optional)',
+                    labelText: 'Guarantor Name (Optional)',
                     prefixIcon: Icon(Icons.verified_user_outlined),
                   ),
                 ),
@@ -194,7 +194,7 @@ class _AddLoanScreenState extends State<AddLoanScreen> {
                   validator: (v) {
                     final val = double.tryParse((v ?? '').trim());
                     return (val == null || val <= 0)
-                        ? 'Sahi loan amount dalein'
+                        ? 'Enter valid loan amount'
                         : null;
                   },
                 ),
@@ -232,7 +232,7 @@ class _AddLoanScreenState extends State<AddLoanScreen> {
                         ],
                         onChanged: (_) => setState(() {}),
                         decoration: const InputDecoration(
-                          labelText: '2. Kitni Kist *',
+                          labelText: '2. Installments *',
                           hintText: '10',
                         ),
                         validator: (v) {
@@ -305,7 +305,7 @@ class _AddLoanScreenState extends State<AddLoanScreen> {
 
                 // 3. Interest / Return Setup
                 const Text(
-                  '3. Interest / Wapasi Setup',
+                  '3. Interest / Return Setup',
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
@@ -355,7 +355,7 @@ class _AddLoanScreenState extends State<AddLoanScreen> {
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                       labelText: _interestMode == InterestMode.totalReturn
-                          ? 'Total Wapas Lena Hai (₹)'
+                          ? 'Total Repayable Amount (₹)'
                           : 'Total Flat Interest (%)',
                       prefixText:
                           _interestMode == InterestMode.totalReturn ? '₹ ' : null,
@@ -416,14 +416,14 @@ class _AddLoanScreenState extends State<AddLoanScreen> {
                 Row(
                   children: [
                     _ChoicePill(
-                      label: 'Loan se Kaato (Deduct)',
+                      label: 'Deduct from Loan',
                       selected: _fileChargeMode == 'deducted',
                       onTap: () =>
                           setState(() => _fileChargeMode = 'deducted'),
                     ),
                     const SizedBox(width: 8),
                     _ChoicePill(
-                      label: 'Alag se Lo (Separate)',
+                      label: 'Take Separately',
                       selected: _fileChargeMode == 'separate',
                       onTap: () =>
                           setState(() => _fileChargeMode = 'separate'),
@@ -499,7 +499,7 @@ class _AddLoanScreenState extends State<AddLoanScreen> {
                           ),
                           if (plan.hasRoundingAdjustment)
                             Text(
-                              'Last kist: ${Formatters.inr(plan.finalEmiAmount)} (auto-adjusted)',
+                              'Last EMI: ${Formatters.inr(plan.finalEmiAmount)} (auto-adjusted)',
                               style: const TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
@@ -532,7 +532,7 @@ class _AddLoanScreenState extends State<AddLoanScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text(
-                          'Total Net Profit (Kamai)',
+                          'Total Net Profit',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
@@ -559,8 +559,8 @@ class _AddLoanScreenState extends State<AddLoanScreen> {
                         : Icons.keyboard_arrow_down_rounded),
                     label: Text(
                       _showSchedule
-                          ? 'Schedule Chhupayein'
-                          : 'Dekhein saari ${plan.totalInstallments} Kist Dates',
+                          ? 'Hide Schedule'
+                          : 'View All ${plan.totalInstallments} EMI Dates',
                     ),
                   ),
                   if (_showSchedule) ...[
@@ -572,7 +572,7 @@ class _AddLoanScreenState extends State<AddLoanScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Kist #${s.emiNumber}  •  ${Formatters.date(s.dueDate)}',
+                              'EMI #${s.emiNumber}  •  ${Formatters.date(s.dueDate)}',
                               style: const TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
@@ -614,8 +614,8 @@ class _AddLoanScreenState extends State<AddLoanScreen> {
                     : const Icon(Icons.check_circle_rounded, size: 24),
                 label: Text(
                   _saving
-                      ? 'Loan & Kist Card Save ho raha hai...'
-                      : 'Loan + ${plan.totalInstallments} Kist Save Karein',
+                      ? 'Saving loan & EMI schedule...'
+                      : 'Save Loan & ${plan.totalInstallments} EMIs',
                   style: const TextStyle(fontSize: 16),
                 ),
               ),

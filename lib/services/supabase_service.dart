@@ -144,7 +144,7 @@ class SupabaseService extends ChangeNotifier {
 
       _isSynced = true;
     } catch (e) {
-      _errorMessage = 'Internet / Supabase se connect nahi ho paaya: $e';
+      _errorMessage = 'Could not connect to Supabase. Please check your internet connection.\n$e';
       _isSynced = false;
     } finally {
       _isLoading = false;
@@ -376,7 +376,7 @@ class SupabaseService extends ChangeNotifier {
     required LoanMathPlan plan,
   }) async {
     final user = _currentUser;
-    if (user == null) throw StateError('Pehle login karein.');
+    if (user == null) throw StateError('Please sign in first.');
 
     final loanPayload = {
       'customer_name': customerName.trim(),
@@ -448,7 +448,7 @@ class SupabaseService extends ChangeNotifier {
     String note = '',
   }) async {
     final user = _currentUser;
-    if (user == null) throw StateError('Pehle login karein.');
+    if (user == null) throw StateError('Please sign in first.');
 
     final newPaid = (installment.paidAmount + addAmount);
     final cappedPaid = newPaid >= installment.expectedAmount - 0.01
@@ -493,7 +493,7 @@ class SupabaseService extends ChangeNotifier {
   /// Safely undo / reverse a mistaken payment (keeps audit note + reopens loan).
   Future<void> undoEmiPayment(Installment installment) async {
     final user = _currentUser;
-    if (user == null) throw StateError('Pehle login karein.');
+    if (user == null) throw StateError('Please sign in first.');
 
     final auditNote =
         'Reverted by ${user.name} on ${Formatters.shortDate(DateTime.now())}';
@@ -521,6 +521,44 @@ class SupabaseService extends ChangeNotifier {
       await updateLoanStatus(loan.id, 'active');
     }
 
+    notifyListeners();
+  }
+
+  /// Update a user's 4-digit PIN (PIN Reset / Change PIN system).
+  Future<AppUser> updateUserPin({
+    required AppUser user,
+    required String newPin,
+  }) async {
+    if (newPin.length != 4 || int.tryParse(newPin) == null) {
+      throw ArgumentError('PIN must be exactly 4 digits.');
+    }
+
+    final row = await _client
+        .from('users')
+        .update({'pin_code': newPin})
+        .eq('id', user.id)
+        .select()
+        .single();
+
+    final updated = AppUser.fromJson(row);
+    final idx = _users.indexWhere((u) => u.id == updated.id);
+    if (idx >= 0) _users[idx] = updated;
+
+    if (_currentUser?.id == updated.id) {
+      await saveLocalUser(updated);
+    } else {
+      notifyListeners();
+    }
+    return updated;
+  }
+
+  /// Smart permanent loan deletion: deletes child installments first, then loan.
+  Future<void> deleteLoanPermanently(String loanId) async {
+    await _client.from('installments').delete().eq('loan_id', loanId);
+    await _client.from('loans').delete().eq('id', loanId);
+
+    _installments.removeWhere((i) => i.loanId == loanId);
+    _loans.removeWhere((l) => l.id == loanId);
     notifyListeners();
   }
 

@@ -53,7 +53,7 @@ class _LoansScreenState extends State<LoansScreen> {
         return Scaffold(
           backgroundColor: AppColors.background,
           appBar: AppBar(
-            title: const Text('Sabhi Loans'),
+            title: const Text('All Loans'),
             actions: [
               Padding(
                 padding: const EdgeInsets.only(right: 16),
@@ -81,7 +81,7 @@ class _LoansScreenState extends State<LoansScreen> {
                       controller: _searchController,
                       onChanged: (v) => setState(() => _query = v.trim()),
                       decoration: InputDecoration(
-                        hintText: 'Naam ya Phone number khojein...',
+                        hintText: 'Search by name or phone number...',
                         prefixIcon: const Icon(Icons.search_rounded,
                             color: AppColors.primary),
                         suffixIcon: _query.isNotEmpty
@@ -122,7 +122,7 @@ class _LoansScreenState extends State<LoansScreen> {
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         Text(
-                          'Kul Baki: ${Formatters.inr(totalPending)}',
+                          'Total Pending: ${Formatters.inr(totalPending)}',
                           style: AppTheme.moneyStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
@@ -148,7 +148,7 @@ class _LoansScreenState extends State<LoansScreen> {
                                 size: 48, color: AppColors.textMuted),
                             SizedBox(height: 12),
                             Text(
-                              'Koi loan nahi mila',
+                              'No loans found',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 17,
@@ -350,7 +350,7 @@ class _LoanCard extends StatelessWidget {
                         ),
                       ),
                       const Text(
-                        'Baki',
+                        'Pending',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
@@ -378,7 +378,7 @@ class _LoanCard extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    '${summary.paidCount} / ${loan.totalInstallments} Kist Paid',
+                    '${summary.paidCount} / ${loan.totalInstallments} EMIs Paid',
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -386,7 +386,7 @@ class _LoanCard extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    'Jama: ${Formatters.inr(summary.totalPaid)} / ${Formatters.inr(loan.totalRepayable)}',
+                    'Paid: ${Formatters.inr(summary.totalPaid)} / ${Formatters.inr(loan.totalRepayable)}',
                     style: AppTheme.moneyStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
