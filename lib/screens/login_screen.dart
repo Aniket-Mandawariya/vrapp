@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/app_user.dart';
 import '../services/supabase_service.dart';
@@ -46,6 +47,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void _onDigitTap(String digit) {
     if (_selectedUser == null) return;
     if (_pin.length >= 4) return;
+    HapticFeedback.lightImpact();
 
     setState(() {
       _error = null;
@@ -59,6 +61,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _onBackspace() {
     if (_pin.isEmpty) return;
+    HapticFeedback.selectionClick();
     setState(() {
       _error = null;
       _pin = _pin.substring(0, _pin.length - 1);
@@ -66,6 +69,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _onClear() {
+    HapticFeedback.selectionClick();
     setState(() {
       _error = null;
       _pin = '';
@@ -77,8 +81,10 @@ class _LoginScreenState extends State<LoginScreen> {
     if (user == null) return;
 
     if (_service.verifyPin(user, _pin)) {
+      HapticFeedback.mediumImpact();
       await _service.saveLocalUser(user);
     } else {
+      HapticFeedback.heavyImpact();
       setState(() {
         _error = 'Galat PIN! Kripya sahi 4-digit PIN dalein.';
         _pin = '';

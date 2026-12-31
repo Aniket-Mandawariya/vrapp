@@ -9,10 +9,17 @@ import '../utils/whatsapp_helper.dart';
 import '../widgets/transaction_modal.dart';
 
 /// Customer Digital Panna — Looks like a clean diary page for one borrower.
-class KhataDetailScreen extends StatelessWidget {
+class KhataDetailScreen extends StatefulWidget {
   final String accountId;
 
   const KhataDetailScreen({super.key, required this.accountId});
+
+  @override
+  State<KhataDetailScreen> createState() => _KhataDetailScreenState();
+}
+
+class _KhataDetailScreenState extends State<KhataDetailScreen> {
+  String _txFilter = 'all'; // 'all' | 'diya' | 'jama' | 'cancelled'
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +28,7 @@ class KhataDetailScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: service,
       builder: (context, _) {
-        final match = service.accounts.where((a) => a.id == accountId);
+        final match = service.accounts.where((a) => a.id == widget.accountId);
         if (match.isEmpty) {
           return Scaffold(
             appBar: AppBar(title: const Text('Digital Panna')),
@@ -30,7 +37,13 @@ class KhataDetailScreen extends StatelessWidget {
         }
 
         final account = match.first;
-        final transactions = service.transactionsForKhata(account.id);
+        final allTransactions = service.transactionsForKhata(account.id);
+        final transactions = allTransactions.where((t) {
+          if (_txFilter == 'diya') return !t.isCancelled && t.isDiya;
+          if (_txFilter == 'jama') return !t.isCancelled && t.isCredit;
+          if (_txFilter == 'cancelled') return t.isCancelled;
+          return true;
+        }).toList();
         final summary = service.summaryForAccount(account);
 
         return Scaffold(
@@ -202,6 +215,123 @@ class KhataDetailScreen extends StatelessWidget {
                                   ? AppColors.diyaRed
                                   : AppColors.milaGreen,
                             ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    // 1-tap Action Row: Call | Poora Hisaab | Reminder
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _QuickPannaAction(
+                            icon: Icons.call_rounded,
+                            label: 'Call',
+                            color: AppColors.primary,
+                            onTap: () => WhatsAppHelper.makeCall(account.phone),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _QuickPannaAction(
+                            icon: Icons.receipt_long_rounded,
+                            label: 'Poora Hisaab',
+                            color: const Color(0xFF15803D),
+                            onTap: () => WhatsAppHelper.sendFullStatement(
+                              account: account,
+                              summary: summary,
+                              transactions: allTransactions,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _QuickPannaAction(
+                            icon: Icons.notifications_active_outlined,
+                            label: 'Yaad-Dilani',
+                            color: AppColors.byajAmber,
+                            onTap: () => WhatsAppHelper.sendReminder(
+                              account: account,
+                              summary: summary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (account.isActive && summary.remainingBalance <= 0.01) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: AppColors.milaGreenSoft,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                              color: AppColors.milaGreen.withOpacity(0.4)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.check_circle_rounded,
+                                color: AppColors.milaGreen, size: 20),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Text(
+                                'Hisaab Poora! Khata band karein?',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.milaGreen,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () => _confirmToggleStatus(
+                                context,
+                                service,
+                                account,
+                                'closed',
+                              ),
+                              child: const Text(
+                                'Close',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.milaGreen,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    // Ledger filter pills
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _LedgerFilterChip(
+                            label: 'Sabhi (${allTransactions.length})',
+                            selected: _txFilter == 'all',
+                            onTap: () => setState(() => _txFilter = 'all'),
+                          ),
+                          const SizedBox(width: 6),
+                          _LedgerFilterChip(
+                            label: 'Diya',
+                            selected: _txFilter == 'diya',
+                            onTap: () => setState(() => _txFilter = 'diya'),
+                          ),
+                          const SizedBox(width: 6),
+                          _LedgerFilterChip(
+                            label: 'Jama',
+                            selected: _txFilter == 'jama',
+                            onTap: () => setState(() => _txFilter = 'jama'),
+                          ),
+                          const SizedBox(width: 6),
+                          _LedgerFilterChip(
+                            label: 'Cancelled',
+                            selected: _txFilter == 'cancelled',
+                            onTap: () =>
+                                setState(() => _txFilter = 'cancelled'),
                           ),
                         ],
                       ),
@@ -692,6 +822,91 @@ class _LedgerEntryCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _QuickPannaAction extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _QuickPannaAction({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(11),
+      child: Container(
+        height: 44,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(color: color.withOpacity(0.25)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 16, color: color),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LedgerFilterChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _LedgerFilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ChoiceChip(
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: selected ? Colors.white : AppColors.textPrimary,
+        ),
+      ),
+      selected: selected,
+      onSelected: (_) => onTap(),
+      showCheckmark: false,
+      visualDensity: VisualDensity.compact,
+      selectedColor: AppColors.primary,
+      backgroundColor: AppColors.background,
+      side: BorderSide(
+        color: selected ? AppColors.primary : AppColors.divider,
       ),
     );
   }

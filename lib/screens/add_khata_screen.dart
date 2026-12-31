@@ -159,6 +159,7 @@ class _AddKhataScreenState extends State<AddKhataScreen> {
                     hintText: '50000',
                     prefixText: '₹ ',
                   ),
+                  onChanged: (_) => setState(() {}),
                   validator: (v) {
                     final amt = double.tryParse((v ?? '').trim());
                     if (amt == null || amt <= 0) {
@@ -166,6 +167,30 @@ class _AddKhataScreenState extends State<AddKhataScreen> {
                     }
                     return null;
                   },
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [5000, 10000, 20000, 50000, 100000].map((preset) {
+                    return ActionChip(
+                      label: Text(
+                        Formatters.inr(preset),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      backgroundColor: AppColors.primaryLight,
+                      side: const BorderSide(color: AppColors.primaryBorder),
+                      onPressed: () {
+                        setState(() {
+                          _amountController.text = preset.toString();
+                        });
+                      },
+                    );
+                  }).toList(),
                 ),
               ],
             ),
@@ -238,6 +263,7 @@ class _AddKhataScreenState extends State<AddKhataScreen> {
                       suffixText:
                           _interestType == 'monthly_percent' ? '% / mahina' : '/ mahina',
                     ),
+                    onChanged: (_) => setState(() {}),
                     validator: (v) {
                       if (_interestType == 'none') return null;
                       final rate = double.tryParse((v ?? '').trim());
@@ -245,6 +271,56 @@ class _AddKhataScreenState extends State<AddKhataScreen> {
                         return 'Sahi byaj rate dalein';
                       }
                       return null;
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  Builder(
+                    builder: (_) {
+                      final amt = double.tryParse(
+                            _amountController.text.replaceAll(',', '').trim(),
+                          ) ??
+                          0;
+                      final rate = double.tryParse(
+                            _rateController.text.trim(),
+                          ) ??
+                          0;
+                      final monthlyByaj = _interestType == 'monthly_percent'
+                          ? amt * (rate / 100.0)
+                          : rate;
+                      if (monthlyByaj <= 0) return const SizedBox.shrink();
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.byajAmberSoft,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AppColors.byajAmber.withOpacity(0.35),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.calculate_rounded,
+                              size: 18,
+                              color: AppColors.byajAmber,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Mahine ka Byaj lagbhag: ${Formatters.inr(monthlyByaj)} / month',
+                                style: AppTheme.moneyStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.byajAmber,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
                     },
                   ),
                 ],

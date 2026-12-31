@@ -4,9 +4,10 @@ import '../models/khata_account.dart';
 import '../services/supabase_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
+import '../utils/whatsapp_helper.dart';
 import 'khata_detail_screen.dart';
 
-/// Tab 2: Sabhi Khate (All Customers with Search + Filter chips)
+/// Tab 2: Sabhi Khate (Search, Status Filter, Sort Mode, Filtered Total, 1-tap Call)
 class CustomersScreen extends StatefulWidget {
   const CustomersScreen({super.key});
 
@@ -18,6 +19,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
   final _searchController = TextEditingController();
   String _query = '';
   String _filter = 'active'; // 'active' | 'closed' | 'all'
+  String _sortBy = 'name'; // 'name' | 'balance' | 'oldest'
 
   @override
   void dispose() {
@@ -38,47 +40,63 @@ class _CustomersScreenState extends State<CustomersScreen> {
           if (_query.isNotEmpty) {
             final q = _query.toLowerCase();
             return acc.customerName.toLowerCase().contains(q) ||
-                acc.phone.toLowerCase().contains(q);
+                acc.phone.toLowerCase().contains(q) ||
+                (acc.guarantorName ?? '').toLowerCase().contains(q);
           }
           return true;
-        }).toList()
-          ..sort((a, b) => a.customerName
+        }).toList();
+
+        filtered.sort((a, b) {
+          if (_sortBy == 'balance') {
+            final sa = service.summaryForAccount(a).remainingBalance;
+            final sb = service.summaryForAccount(b).remainingBalance;
+            return sb.compareTo(sa);
+          }
+          if (_sortBy == 'oldest') {
+            final da = service.summaryForAccount(a).daysSinceLastPayment;
+            final db = service.summaryForAccount(b).daysSinceLastPayment;
+            return db.compareTo(da);
+          }
+          return a.customerName
               .toLowerCase()
-              .compareTo(b.customerName.toLowerCase()));
+              .compareTo(b.customerName.toLowerCase());
+        });
+
+        final totalFilteredBaki = filtered.fold<double>(
+          0,
+          (sum, acc) => sum + service.summaryForAccount(acc).remainingBalance,
+        );
 
         return Scaffold(
           backgroundColor: AppColors.background,
           appBar: AppBar(
             title: const Text('Sabhi Khate'),
             actions: [
-              Padding(
-                padding: const EdgeInsets.only(right: 16),
-                child: Center(
-                  child: Text(
-                    '${filtered.length} Khate',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ),
+              PopupMenuButton<String>(
+                tooltip: 'Sort Karein',
+                icon: const Icon(Icons.sort_rounded, color: AppColors.primary),
+                onSelected: (v) => setState(() => _sortBy = v),
+                itemBuilder: (_) => [
+                  _sortMenuItem('name', 'Naam (A - Z)'),
+                  _sortMenuItem('balance', 'Sabse Zyada Baki'),
+                  _sortMenuItem('oldest', 'Sabse Purana Pending'),
+                ],
               ),
             ],
           ),
           body: Column(
             children: [
-              // Instant Search Bar + Filter Chips
+              // Search Bar + Filter Chips + Summary Strip
               Container(
                 color: AppColors.surface,
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
                 child: Column(
                   children: [
                     TextField(
                       controller: _searchController,
                       onChanged: (v) => setState(() => _query = v.trim()),
                       decoration: InputDecoration(
-                        hintText: 'Naam ya Phone number khojein...',
+                        hintText: 'Naam, Phone ya Zamanatdar khojein...',
                         prefixIcon: const Icon(Icons.search_rounded,
                             color: AppColors.primary),
                         suffixIcon: _query.isNotEmpty
@@ -92,7 +110,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                             : null,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     Row(
                       children: [
                         _FilterChipButton(
@@ -111,6 +129,28 @@ class _CustomersScreenState extends State<CustomersScreen> {
                           label: 'All',
                           selected: _filter == 'all',
                           onTap: () => setState(() => _filter = 'all'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          '${filtered.length} Khate • ${_sortLabel(_sortBy)}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        Text(
+                          'Kul Baki: ${Formatters.inr(totalFilteredBaki)}',
+                          style: AppTheme.moneyStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primary,
+                          ),
                         ),
                       ],
                     ),
@@ -153,7 +193,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                           ],
                         )
                       : ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 100),
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 108),
                           itemCount: filtered.length,
                           separatorBuilder: (_, __) =>
                               const SizedBox(height: 10),
@@ -167,6 +207,41 @@ class _CustomersScreenState extends State<CustomersScreen> {
         );
       },
     );
+  }
+
+  PopupMenuItem<String> _sortMenuItem(String value, String label) {
+    final active = _sortBy == value;
+    return PopupMenuItem<String>(
+      value: value,
+      child: Row(
+        children: [
+          Icon(
+            active ? Icons.check_rounded : Icons.circle_outlined,
+            size: 18,
+            color: active ? AppColors.primary : AppColors.textMuted,
+          ),
+          const SizedBox(width: 8),
+          Text(
+            label,
+            style: TextStyle(
+              fontWeight: active ? FontWeight.w800 : FontWeight.w500,
+              color: active ? AppColors.primary : AppColors.textPrimary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _sortLabel(String key) {
+    switch (key) {
+      case 'balance':
+        return 'Zyada Baki pehle';
+      case 'oldest':
+        return 'Purane Pending pehle';
+      default:
+        return 'Naam A-Z';
+    }
   }
 }
 
@@ -252,7 +327,7 @@ class _CustomerListCard extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -292,11 +367,11 @@ class _CustomerListCard extends StatelessWidget {
                         ],
                       ],
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 2),
                     Text(
                       account.phone,
                       style: const TextStyle(
-                        fontSize: 14,
+                        fontSize: 13,
                         color: AppColors.textSecondary,
                       ),
                     ),
@@ -315,13 +390,24 @@ class _CustomerListCard extends StatelessWidget {
                   ],
                 ),
               ),
+              IconButton(
+                tooltip: 'Call',
+                onPressed: () => WhatsAppHelper.makeCall(account.phone),
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(44, 44),
+                  backgroundColor: AppColors.primaryLight,
+                  foregroundColor: AppColors.primary,
+                ),
+                icon: const Icon(Icons.call_rounded, size: 20),
+              ),
+              const SizedBox(width: 8),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
                     Formatters.inr(summary.remainingBalance),
                     style: AppTheme.moneyStyle(
-                      fontSize: 17,
+                      fontSize: 16,
                       fontWeight: FontWeight.w800,
                       color: isClosed
                           ? AppColors.textSecondary

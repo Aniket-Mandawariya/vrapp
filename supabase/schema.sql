@@ -119,12 +119,17 @@ BEGIN
 END $$;
 
 -- ---------------------------------------------------------------------
--- 5. ROW LEVEL SECURITY (RLS)
+-- 5. TABLE GRANTS + ROW LEVEL SECURITY (RLS)
 -- NOTE: VR Jeevan uses a simple shared 2-user PIN screen directly from
--- Flutter without email/password Auth. For a private single-business
--- Supabase project, policies below allow the app's anon key to read,
--- insert, and update (NO hard DELETE policy on transactions or khata).
+-- Flutter without email/password Auth. Explicit GRANTs are required in
+-- addition to RLS policies on newer Supabase projects.
 -- ---------------------------------------------------------------------
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+
+GRANT SELECT ON TABLE public.users TO anon, authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.khata_accounts TO anon, authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.transactions TO anon, authenticated, service_role;
+
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.khata_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.transactions ENABLE ROW LEVEL SECURITY;
@@ -185,3 +190,5 @@ SELECT
 FROM public.khata_accounts k
 LEFT JOIN public.transactions t ON t.khata_id = k.id
 GROUP BY k.id;
+
+GRANT SELECT ON TABLE public.khata_summary_view TO anon, authenticated, service_role;

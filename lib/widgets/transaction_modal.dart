@@ -210,6 +210,58 @@ class _TransactionEntrySheetState extends State<_TransactionEntrySheet> {
                 hintText: '5000',
               ),
             ),
+            const SizedBox(height: 10),
+            // Quick preset amount chips + "Poora Baki Bharein" for Jama
+            Builder(
+              builder: (_) {
+                final balance = SupabaseService.instance
+                    .summaryForAccount(widget.account)
+                    .remainingBalance;
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    if (!_isDiya && balance > 0)
+                      ActionChip(
+                        label: Text(
+                          'Poora Baki (${Formatters.inr(balance)})',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.milaGreen,
+                          ),
+                        ),
+                        backgroundColor: AppColors.milaGreenSoft,
+                        side: BorderSide(
+                          color: AppColors.milaGreen.withOpacity(0.45),
+                        ),
+                        onPressed: () {
+                          _amountController.text = balance % 1 == 0
+                              ? balance.toInt().toString()
+                              : balance.toStringAsFixed(2);
+                        },
+                      ),
+                    ...[1000, 2000, 5000, 10000].map((preset) {
+                      return ActionChip(
+                        label: Text(
+                          Formatters.inr(preset),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        backgroundColor: AppColors.background,
+                        side: const BorderSide(color: AppColors.divider),
+                        onPressed: () {
+                          _amountController.text = preset.toString();
+                        },
+                      );
+                    }),
+                  ],
+                );
+              },
+            ),
             const SizedBox(height: 14),
 
             // Payment Mode selector

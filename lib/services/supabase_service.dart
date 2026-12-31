@@ -275,6 +275,93 @@ class SupabaseService extends ChangeNotifier {
     return sum;
   }
 
+  /// Total principal given across all active accounts.
+  double get totalMarketPrincipal {
+    double sum = 0;
+    for (final acc in _accounts.where((a) => a.isActive)) {
+      sum += summaryForAccount(acc).totalDiya;
+    }
+    return sum;
+  }
+
+  /// Total accrued interest across all active accounts.
+  double get totalMarketByaj {
+    double sum = 0;
+    for (final acc in _accounts.where((a) => a.isActive)) {
+      sum += summaryForAccount(acc).accruedInterest;
+    }
+    return sum;
+  }
+
+  /// Total money received (MILA + BYAJ_JAMA) today.
+  double get todayCollection {
+    final now = DateTime.now();
+    double sum = 0;
+    for (final tx in _transactions) {
+      if (tx.isCancelled || !tx.isCredit) continue;
+      if (tx.entryDate.year == now.year &&
+          tx.entryDate.month == now.month &&
+          tx.entryDate.day == now.day) {
+        sum += tx.amount;
+      }
+    }
+    return sum;
+  }
+
+  /// Total money given (DIYA) today.
+  double get todayGiven {
+    final now = DateTime.now();
+    double sum = 0;
+    for (final tx in _transactions) {
+      if (tx.isCancelled || !tx.isDiya) continue;
+      if (tx.entryDate.year == now.year &&
+          tx.entryDate.month == now.month &&
+          tx.entryDate.day == now.day) {
+        sum += tx.amount;
+      }
+    }
+    return sum;
+  }
+
+  /// Cash received this month.
+  double get thisMonthCashCollection {
+    final now = DateTime.now();
+    double sum = 0;
+    for (final tx in _transactions) {
+      if (tx.isCancelled || !tx.isCredit || tx.paymentMode != 'CASH') continue;
+      if (tx.entryDate.year == now.year && tx.entryDate.month == now.month) {
+        sum += tx.amount;
+      }
+    }
+    return sum;
+  }
+
+  /// UPI received this month.
+  double get thisMonthUpiCollection {
+    final now = DateTime.now();
+    double sum = 0;
+    for (final tx in _transactions) {
+      if (tx.isCancelled || !tx.isCredit || tx.paymentMode != 'UPI') continue;
+      if (tx.entryDate.year == now.year && tx.entryDate.month == now.month) {
+        sum += tx.amount;
+      }
+    }
+    return sum;
+  }
+
+  /// Lookup account by ID (nullable).
+  KhataAccount? accountById(String khataId) {
+    final match = _accounts.where((a) => a.id == khataId);
+    return match.isNotEmpty ? match.first : null;
+  }
+
+  /// Most recent ledger entries across all customers (for live Home feed).
+  List<KhataTransaction> recentTransactions({int limit = 5}) {
+    final activeList = _transactions.where((t) => !t.isCancelled).toList();
+    if (activeList.length <= limit) return activeList;
+    return activeList.sublist(0, limit);
+  }
+
   /// Total money received (MILA + BYAJ_JAMA) in the current calendar month.
   double get thisMonthCollection {
     final now = DateTime.now();
