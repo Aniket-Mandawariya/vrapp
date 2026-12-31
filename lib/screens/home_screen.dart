@@ -48,40 +48,53 @@ class _HomeScreenState extends State<HomeScreen> {
         return Scaffold(
           backgroundColor: AppColors.background,
           appBar: AppBar(
-            titleSpacing: 18,
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            titleSpacing: 16,
+            title: Row(
               children: [
-                const Text(
-                  'VR Jeevan',
-                  style: TextStyle(
-                    fontSize: 21,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
+                ClipOval(
+                  child: Image.asset(
+                    'assets/icon/logo.png',
+                    width: 38,
+                    height: 38,
+                    fit: BoxFit.cover,
                   ),
                 ),
-                Row(
+                const SizedBox(width: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: service.isSynced
-                            ? AppColors.green
-                            : AppColors.amber,
-                        shape: BoxShape.circle,
+                    const Text(
+                      'VR Jeevan',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      service.isSynced ? 'Synced' : 'Connecting...',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: service.isSynced
-                            ? AppColors.green
-                            : AppColors.amberText,
-                      ),
+                    Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: service.isSynced
+                                ? AppColors.green
+                                : AppColors.amber,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          service.isSynced ? 'Synced' : 'Connecting...',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: service.isSynced
+                                ? AppColors.green
+                                : AppColors.amberText,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

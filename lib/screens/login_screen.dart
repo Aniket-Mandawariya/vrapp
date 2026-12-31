@@ -112,17 +112,17 @@ class _LoginScreenState extends State<LoginScreen> {
                     children: [
                       const SizedBox(height: 16),
                       Container(
-                        width: 72,
-                        height: 72,
+                        width: 108,
+                        height: 108,
                         decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          borderRadius: BorderRadius.circular(20),
+                          shape: BoxShape.circle,
                           boxShadow: AppTheme.cardShadow,
                         ),
-                        child: const Icon(
-                          Icons.menu_book_rounded,
-                          color: Colors.white,
-                          size: 38,
+                        child: ClipOval(
+                          child: Image.asset(
+                            'assets/icon/logo.png',
+                            fit: BoxFit.cover,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 14),
