@@ -1,18 +1,26 @@
 import 'package:flutter/material.dart';
 
-import '../models/khata_account.dart';
-import '../models/khata_transaction.dart';
+import '../models/installment.dart';
+import '../models/loan.dart';
 import '../services/supabase_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import '../utils/whatsapp_helper.dart';
-import '../widgets/transaction_modal.dart';
-import 'khata_detail_screen.dart';
+import '../widgets/emi_payment_modal.dart';
+import 'loan_detail_screen.dart';
 
-/// Tab 1: Aaj / Home Dashboard (Enhanced with Today strip, Mool/Byaj breakdown,
-/// Cash/UPI split, 1-tap WhatsApp reminder, and live Recent Activity feed).
-class HomeScreen extends StatelessWidget {
+/// Tab 1: Aaj / Home Dashboard
+/// Hero Card: Aaj ka Collection | Market mein Baki | Total Kamai
+/// Smart Due Lists: Aaj Due | Overdue (Red) | Aane Wale
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  String _dueTab = 'today'; // 'today' | 'overdue' | 'upcoming'
 
   @override
   Widget build(BuildContext context) {
@@ -22,16 +30,20 @@ class HomeScreen extends StatelessWidget {
       listenable: service,
       builder: (context, _) {
         final user = service.currentUser;
-        final totalBaki = service.totalMarketBaki;
-        final totalPrincipal = service.totalMarketPrincipal;
-        final totalByaj = service.totalMarketByaj;
-        final monthCollection = service.thisMonthCollection;
-        final monthCash = service.thisMonthCashCollection;
-        final monthUpi = service.thisMonthUpiCollection;
-        final todayCollection = service.todayCollection;
-        final todayGiven = service.todayGiven;
-        final activeAccounts = service.activeSortedByLongestPending;
-        final recentTx = service.recentTransactions(limit: 5);
+        final collectedToday = service.todayCollected;
+        final dueTodayTotal = service.todayDueTotal;
+        final marketPending = service.marketPending;
+        final totalKamai = service.totalKamai;
+
+        final dueTodayList = service.dueTodayInstallments;
+        final overdueList = service.overdueInstallments;
+        final upcomingList = service.upcomingInstallments;
+
+        final activeList = switch (_dueTab) {
+          'overdue' => overdueList,
+          'upcoming' => upcomingList,
+          _ => dueTodayList,
+        };
 
         return Scaffold(
           backgroundColor: AppColors.background,
@@ -55,20 +67,20 @@ class HomeScreen extends StatelessWidget {
                       height: 8,
                       decoration: BoxDecoration(
                         color: service.isSynced
-                            ? AppColors.milaGreen
-                            : AppColors.byajAmber,
+                            ? AppColors.green
+                            : AppColors.amber,
                         shape: BoxShape.circle,
                       ),
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      service.isSynced ? 'Live Synced' : 'Connecting...',
+                      service.isSynced ? 'Synced' : 'Connecting...',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: service.isSynced
-                            ? AppColors.milaGreen
-                            : AppColors.byajAmber,
+                            ? AppColors.green
+                            : AppColors.amberText,
                       ),
                     ),
                   ],
@@ -107,10 +119,10 @@ class HomeScreen extends StatelessWidget {
               children: [
                 // Hero Summary Card
                 Container(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
-                      colors: [Color(0xFF065F46), Color(0xFF047857)],
+                      colors: [AppColors.primary, AppColors.primaryDark],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -121,171 +133,94 @@ class HomeScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Total Market mein Baki',
+                        'Aaj ka Collection',
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: Color(0xFFD1FAE5),
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        Formatters.inr(totalBaki),
-                        style: AppTheme.moneyStyle(
-                          fontSize: 34,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      // Mool vs Byaj pills
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
+                      const SizedBox(height: 4),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
                         children: [
-                          _HeroMiniPill(
-                            label: 'Mool: ${Formatters.inr(totalPrincipal)}',
+                          Text(
+                            Formatters.inr(collectedToday),
+                            style: AppTheme.moneyStyle(
+                              fontSize: 32,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
                           ),
-                          _HeroMiniPill(
-                            label: 'Byaj: ${Formatters.inr(totalByaj)}',
+                          const SizedBox(width: 8),
+                          Text(
+                            '/ ${Formatters.inr(dueTodayTotal)} due',
+                            style: AppTheme.moneyStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: const Color(0xFFA7F3D0),
+                            ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 16),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.14),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Column(
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.arrow_downward_rounded,
-                                  color: Color(0xFF86EFAC),
-                                  size: 22,
-                                ),
-                                const SizedBox(width: 10),
-                                const Expanded(
-                                  child: Text(
-                                    'Is Mahine Aaya',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  Formatters.inr(monthCollection),
-                                  style: AppTheme.moneyStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w800,
-                                    color: const Color(0xFFDCFCE7),
-                                  ),
-                                ),
-                              ],
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _HeroMetricBox(
+                              label: 'Market mein Baki',
+                              value: Formatters.inr(marketPending),
                             ),
-                            if (monthCollection > 0) ...[
-                              const SizedBox(height: 6),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    'Cash: ${Formatters.inr(monthCash)}  •  UPI: ${Formatters.inr(monthUpi)}',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(0xFFD1FAE5),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ],
-                        ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _HeroMetricBox(
+                              label: 'Total Kamai',
+                              value: Formatters.inr(totalKamai),
+                              subLabel: 'File + Interest',
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
 
+                const SizedBox(height: 20),
+
+                // Smart Due Filter Pills
+                Row(
+                  children: [
+                    _DueFilterPill(
+                      label: 'Aaj Due (${dueTodayList.length})',
+                      selected: _dueTab == 'today',
+                      activeColor: AppColors.amberText,
+                      activeBg: AppColors.amberSoft,
+                      onTap: () => setState(() => _dueTab = 'today'),
+                    ),
+                    const SizedBox(width: 8),
+                    _DueFilterPill(
+                      label: 'Overdue (${overdueList.length})',
+                      selected: _dueTab == 'overdue',
+                      activeColor: AppColors.red,
+                      activeBg: AppColors.redSoft,
+                      onTap: () => setState(() => _dueTab = 'overdue'),
+                    ),
+                    const SizedBox(width: 8),
+                    _DueFilterPill(
+                      label: 'Aane Wale (${upcomingList.length})',
+                      selected: _dueTab == 'upcoming',
+                      activeColor: AppColors.primary,
+                      activeBg: AppColors.primaryLight,
+                      onTap: () => setState(() => _dueTab = 'upcoming'),
+                    ),
+                  ],
+                ),
+
                 const SizedBox(height: 14),
 
-                // Aaj ka Hisaab (Today Received / Given strip)
-                Row(
-                  children: [
-                    Expanded(
-                      child: _TodayStatCard(
-                        icon: Icons.south_west_rounded,
-                        label: 'Aaj Aaya (Jama)',
-                        value: Formatters.inr(todayCollection),
-                        color: AppColors.milaGreen,
-                        bgColor: AppColors.milaGreenSoft,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _TodayStatCard(
-                        icon: Icons.north_east_rounded,
-                        label: 'Aaj Diya (Udhaar)',
-                        value: Formatters.inr(todayGiven),
-                        color: AppColors.diyaRed,
-                        bgColor: AppColors.diyaRedSoft,
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 22),
-
-                // Section Title
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Active Khate / Byaj Baki',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryLight,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        '${activeAccounts.length} Active',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                const Text(
-                  'Sabse purane baki pehle dikhaye gaye hain',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 12),
-
-                if (service.isLoading && activeAccounts.isEmpty)
+                if (service.isLoading && activeList.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 40),
                     child: Center(
@@ -293,66 +228,20 @@ class HomeScreen extends StatelessWidget {
                           CircularProgressIndicator(color: AppColors.primary),
                     ),
                   )
-                else if (activeAccounts.isEmpty)
-                  _EmptyActiveCard()
+                else if (activeList.isEmpty)
+                  _EmptyDueCard(tab: _dueTab)
                 else
-                  ...activeAccounts.map(
-                    (account) => Padding(
+                  ...activeList.map((inst) {
+                    final loan = service.loanById(inst.loanId);
+                    if (loan == null) return const SizedBox.shrink();
+                    return Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: _PendingKhataCard(account: account),
-                    ),
-                  ),
-
-                // Live Recent Activity Feed (2-User Sync Visibility)
-                if (recentTx.isNotEmpty) ...[
-                  const SizedBox(height: 14),
-                  const Text(
-                    'Haal ki Entries (Live Sync)',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-                      border: Border.all(color: AppColors.divider),
-                      boxShadow: AppTheme.cardShadow,
-                    ),
-                    child: Column(
-                      children: recentTx.asMap().entries.map((entry) {
-                        final idx = entry.key;
-                        final tx = entry.value;
-                        final acc = service.accountById(tx.khataId);
-                        return Column(
-                          children: [
-                            _RecentActivityRow(
-                              transaction: tx,
-                              customerName: acc?.customerName ?? 'Customer',
-                              addedBy: service.userNameById(tx.createdBy),
-                              onTap: acc == null
-                                  ? null
-                                  : () {
-                                      Navigator.of(context).push(
-                                        MaterialPageRoute(
-                                          builder: (_) => KhataDetailScreen(
-                                            accountId: acc.id,
-                                          ),
-                                        ),
-                                      );
-                                    },
-                            ),
-                            if (idx < recentTx.length - 1)
-                              const Divider(height: 1, indent: 14, endIndent: 14),
-                          ],
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                ],
+                      child: _DueInstallmentCard(
+                        loan: loan,
+                        installment: inst,
+                      ),
+                    );
+                  }),
               ],
             ),
           ),
@@ -370,7 +259,7 @@ class HomeScreen extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         title: const Text('Profile Badlein?'),
         content: Text(
-          'Abhi "${service.currentUser?.name ?? ''}" login hain. Doosre profile (Papa / Partner) pe switch karein?',
+          'Abhi "${service.currentUser?.name ?? ''}" login hain. Switch karein?',
         ),
         actions: [
           TextButton(
@@ -384,120 +273,133 @@ class HomeScreen extends StatelessWidget {
         ],
       ),
     );
-    if (confirm == true) {
-      await service.logout();
-    }
+    if (confirm == true) await service.logout();
   }
 }
 
-class _HeroMiniPill extends StatelessWidget {
-  final String label;
-
-  const _HeroMiniPill({required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.16),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          color: Color(0xFFECFDF5),
-        ),
-      ),
-    );
-  }
-}
-
-class _TodayStatCard extends StatelessWidget {
-  final IconData icon;
+class _HeroMetricBox extends StatelessWidget {
   final String label;
   final String value;
-  final Color color;
-  final Color bgColor;
+  final String? subLabel;
 
-  const _TodayStatCard({
-    required this.icon,
+  const _HeroMetricBox({
     required this.label,
     required this.value,
-    required this.color,
-    required this.bgColor,
+    this.subLabel,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.divider),
-        boxShadow: AppTheme.cardShadow,
+        color: Colors.white.withOpacity(0.14),
+        borderRadius: BorderRadius.circular(14),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: bgColor,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: color, size: 20),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    value,
-                    style: AppTheme.moneyStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: color,
-                    ),
-                  ),
-                ),
-              ],
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFFD1FAE5),
             ),
           ),
+          const SizedBox(height: 3),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: AppTheme.moneyStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
+              ),
+            ),
+          ),
+          if (subLabel != null)
+            Text(
+              subLabel!,
+              style: const TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFFA7F3D0),
+              ),
+            ),
         ],
       ),
     );
   }
 }
 
-class _PendingKhataCard extends StatelessWidget {
-  final KhataAccount account;
+class _DueFilterPill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final Color activeColor;
+  final Color activeBg;
+  final VoidCallback onTap;
 
-  const _PendingKhataCard({required this.account});
+  const _DueFilterPill({
+    required this.label,
+    required this.selected,
+    required this.activeColor,
+    required this.activeBg,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final service = SupabaseService.instance;
-    final summary = service.summaryForAccount(account);
-    final isOverdue = summary.daysSinceLastPayment >= 30;
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? activeBg : AppColors.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? activeColor : AppColors.divider,
+              width: selected ? 1.8 : 1,
+            ),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: selected ? activeColor : AppColors.textSecondary,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DueInstallmentCard extends StatelessWidget {
+  final Loan loan;
+  final Installment installment;
+
+  const _DueInstallmentCard({
+    required this.loan,
+    required this.installment,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isOverdue = installment.isOverdue;
+    final accent = isOverdue
+        ? AppColors.red
+        : (installment.isDueToday ? AppColors.amberText : AppColors.primary);
 
     return Container(
       decoration: BoxDecoration(
@@ -505,153 +407,125 @@ class _PendingKhataCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppTheme.cardRadius),
         border: Border.all(
           color: isOverdue
-              ? AppColors.byajAmber.withOpacity(0.45)
-              : AppColors.divider,
+              ? AppColors.red.withOpacity(0.4)
+              : (installment.isDueToday
+                  ? AppColors.amber.withOpacity(0.5)
+                  : AppColors.divider),
         ),
         boxShadow: AppTheme.cardShadow,
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => KhataDetailScreen(accountId: account.id),
-            ),
-          );
-        },
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => LoanDetailScreen(loanId: loan.id),
+          ),
+        ),
         child: Padding(
           padding: const EdgeInsets.all(14),
-          child: Column(
+          child: Row(
             children: [
-              Row(
-                children: [
-                  CircleAvatar(
-                    radius: 24,
-                    backgroundColor: AppColors.primaryLight,
-                    child: Text(
-                      Formatters.initials(account.customerName),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      loan.customerName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 16,
+                        fontSize: 17,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.primary,
+                        color: AppColors.textPrimary,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(height: 3),
+                    Row(
                       children: [
-                        Text(
-                          account.customerName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accent.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            'Kist #${installment.emiNumber}/${loan.totalInstallments}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: accent,
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(width: 6),
                         Text(
-                          '${summary.daysSinceLastPayment} din se pending',
+                          isOverdue
+                              ? '${installment.daysOverdue} din late'
+                              : Formatters.shortDate(installment.dueDate),
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                             color: isOverdue
-                                ? AppColors.byajAmber
+                                ? AppColors.red
                                 : AppColors.textSecondary,
                           ),
                         ),
                       ],
                     ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        Formatters.inr(summary.remainingBalance),
-                        style: AppTheme.moneyStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: summary.remainingBalance > 0
-                              ? AppColors.diyaRed
-                              : AppColors.milaGreen,
-                        ),
+                    const SizedBox(height: 5),
+                    Text(
+                      Formatters.inr(installment.remainingAmount),
+                      style: AppTheme.moneyStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        color: accent,
                       ),
-                      const Text(
-                        'Total Baki',
-                        style: TextStyle(
+                    ),
+                    if (installment.isPartial)
+                      Text(
+                        'Partial paid: ${Formatters.inr(installment.paidAmount)}',
+                        style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.textMuted,
+                          color: AppColors.amberText,
                         ),
                       ),
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => WhatsAppHelper.makeCall(account.phone),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 44),
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        side: const BorderSide(color: AppColors.divider),
-                        foregroundColor: AppColors.primary,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(11),
-                        ),
-                      ),
-                      icon: const Icon(Icons.call_rounded, size: 18),
-                      label: const Text('Call', style: TextStyle(fontSize: 13)),
-                    ),
+              IconButton(
+                tooltip: 'Call',
+                onPressed: () => WhatsAppHelper.makeCall(loan.phone),
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  backgroundColor: AppColors.primaryLight,
+                  foregroundColor: AppColors.primary,
+                ),
+                icon: const Icon(Icons.call_rounded, size: 22),
+              ),
+              const SizedBox(width: 8),
+              ElevatedButton(
+                onPressed: () => showEmiPaymentModal(
+                  context: context,
+                  loan: loan,
+                  installment: installment,
+                ),
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size(74, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  backgroundColor: AppColors.green,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => WhatsAppHelper.sendReminder(
-                        account: account,
-                        summary: summary,
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 44),
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        side: const BorderSide(color: AppColors.divider),
-                        foregroundColor: const Color(0xFF15803D),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(11),
-                        ),
-                      ),
-                      icon: const Icon(Icons.chat_rounded, size: 18),
-                      label: const Text('Yaad', style: TextStyle(fontSize: 13)),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () => showTransactionModal(
-                        context: context,
-                        account: account,
-                        initialType: 'MILA',
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        minimumSize: const Size(0, 44),
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        backgroundColor: AppColors.milaGreen,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(11),
-                        ),
-                      ),
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Jama', style: TextStyle(fontSize: 13)),
-                    ),
-                  ),
-                ],
+                ),
+                child: const Text(
+                  'Jama',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                ),
               ),
             ],
           ),
@@ -661,89 +535,19 @@ class _PendingKhataCard extends StatelessWidget {
   }
 }
 
-class _RecentActivityRow extends StatelessWidget {
-  final KhataTransaction transaction;
-  final String customerName;
-  final String addedBy;
-  final VoidCallback? onTap;
+class _EmptyDueCard extends StatelessWidget {
+  final String tab;
 
-  const _RecentActivityRow({
-    required this.transaction,
-    required this.customerName,
-    required this.addedBy,
-    this.onTap,
-  });
+  const _EmptyDueCard({required this.tab});
 
   @override
   Widget build(BuildContext context) {
-    final isDiya = transaction.isDiya;
-    final color = isDiya
-        ? AppColors.diyaRed
-        : (transaction.isByajJama ? AppColors.byajAmber : AppColors.milaGreen);
+    final msg = switch (tab) {
+      'overdue' => 'Koi Overdue Kist nahi hai 🎉',
+      'upcoming' => 'Abhi koi aane wali kist nahi hai',
+      _ => 'Aaj koi Kist due nahi hai',
+    };
 
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        child: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: color.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: Icon(
-                isDiya ? Icons.north_east_rounded : Icons.south_west_rounded,
-                color: color,
-                size: 18,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    customerName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  Text(
-                    '${Formatters.shortDate(transaction.entryDate)} • ${transaction.paymentMode} • by $addedBy',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Text(
-              '${isDiya ? '-' : '+'} ${Formatters.inr(transaction.amount)}',
-              style: AppTheme.moneyStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                color: color,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptyActiveCard extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(28),
       decoration: BoxDecoration(
@@ -751,30 +555,28 @@ class _EmptyActiveCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppTheme.cardRadius),
         border: Border.all(color: AppColors.divider),
       ),
-      child: const Column(
+      child: Column(
         children: [
-          Icon(
-            Icons.menu_book_rounded,
-            size: 46,
+          const Icon(
+            Icons.event_available_rounded,
+            size: 44,
             color: AppColors.textMuted,
           ),
-          SizedBox(height: 12),
+          const SizedBox(height: 10),
           Text(
-            'Abhi koi Active Khata nahi hai',
-            style: TextStyle(
-              fontSize: 17,
+            msg,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 16,
               fontWeight: FontWeight.w700,
               color: AppColors.textPrimary,
             ),
           ),
-          SizedBox(height: 4),
-          Text(
-            'Niche (+) button dabakar pehla khata jodein.',
+          const SizedBox(height: 4),
+          const Text(
+            'Naya loan banane ke liye niche (+) button dabayein.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 14,
-              color: AppColors.textSecondary,
-            ),
+            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
           ),
         ],
       ),

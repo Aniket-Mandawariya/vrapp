@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
-import 'add_khata_screen.dart';
-import 'customers_screen.dart';
+import 'add_loan_screen.dart';
 import 'home_screen.dart';
+import 'loans_screen.dart';
 
 /// Minimal navigation shell:
-/// Only 2 Bottom Tabs ("Aaj" & "Sabhi Khate") + 1 Center (+) Action Button.
+/// Only 2 Bottom Tabs ("Aaj" & "Sabhi Loans") + 1 Center (+) Action Button.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -17,20 +17,20 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _currentIndex = 0;
 
-  void _openAddKhata() {
+  void _openAddLoan() {
     Navigator.of(context).push(
       MaterialPageRoute(
         fullscreenDialog: true,
-        builder: (_) => const AddKhataScreen(),
+        builder: (_) => const AddLoanScreen(),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final screens = const [
+    const screens = [
       HomeScreen(),
-      CustomersScreen(),
+      LoansScreen(),
     ];
 
     return Scaffold(
@@ -44,8 +44,8 @@ class _MainShellState extends State<MainShell> {
         width: 66,
         height: 66,
         child: FloatingActionButton(
-          onPressed: _openAddKhata,
-          tooltip: 'Naya Khata',
+          onPressed: _openAddLoan,
+          tooltip: 'Naya Loan',
           backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
           elevation: 6,
@@ -64,15 +64,15 @@ class _MainShellState extends State<MainShell> {
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
             _NavTabItem(
-              icon: Icons.home_rounded,
+              icon: Icons.today_rounded,
               label: 'Aaj',
               selected: _currentIndex == 0,
               onTap: () => setState(() => _currentIndex = 0),
             ),
-            const SizedBox(width: 64), // Space for center (+) button
+            const SizedBox(width: 64),
             _NavTabItem(
-              icon: Icons.people_alt_rounded,
-              label: 'Sabhi Khate',
+              icon: Icons.account_balance_wallet_rounded,
+              label: 'Sabhi Loans',
               selected: _currentIndex == 1,
               onTap: () => setState(() => _currentIndex = 1),
             ),

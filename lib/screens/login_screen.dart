@@ -166,7 +166,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Column(
                         children: [
                           const Icon(Icons.cloud_off_rounded,
-                              color: AppColors.diyaRed, size: 36),
+                              color: AppColors.red, size: 36),
                           const SizedBox(height: 10),
                           Text(
                             _service.errorMessage ??
@@ -307,7 +307,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 shape: BoxShape.circle,
                                 border: Border.all(
                                   color: _error != null
-                                      ? AppColors.diyaRed
+                                      ? AppColors.red
                                       : (filled
                                           ? AppColors.primary
                                           : AppColors.textMuted),
@@ -324,7 +324,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               ? Text(
                                   _error!,
                                   style: const TextStyle(
-                                    color: AppColors.diyaRed,
+                                    color: AppColors.red,
                                     fontSize: 13,
                                     fontWeight: FontWeight.w700,
                                   ),

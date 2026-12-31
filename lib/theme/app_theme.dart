@@ -3,7 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// VR Jeevan Design System — High-readability Digital Diary theme.
+/// VR Jeevan v2.0 Design System — Calm, high-readability Digital Diary.
 class AppColors {
   AppColors._();
 
@@ -11,16 +11,18 @@ class AppColors {
   static const Color background = Color(0xFFF8FAFC); // Warm Off-White
   static const Color surface = Color(0xFFFFFFFF); // Pure White cards
   static const Color primary = Color(0xFF065F46); // Deep Emerald Green
+  static const Color primaryDark = Color(0xFF047857);
   static const Color primaryLight = Color(0xFFECFDF5);
   static const Color primaryBorder = Color(0xFFA7F3D0);
 
-  // Semantic money colors
-  static const Color diyaRed = Color(0xFFDC2626); // Money Given (Udhaar)
-  static const Color diyaRedSoft = Color(0xFFFEF2F2);
-  static const Color milaGreen = Color(0xFF16A34A); // Money Received (Jama)
-  static const Color milaGreenSoft = Color(0xFFF0FDF4);
-  static const Color byajAmber = Color(0xFFB45309); // Interest / Pending
-  static const Color byajAmberSoft = Color(0xFFFFFBEB);
+  // Semantic colors
+  static const Color red = Color(0xFFDC2626); // Money Given / Overdue
+  static const Color redSoft = Color(0xFFFEF2F2);
+  static const Color green = Color(0xFF16A34A); // Money Received / Paid EMI
+  static const Color greenSoft = Color(0xFFF0FDF4);
+  static const Color amber = Color(0xFFF59E0B); // Pending / Due Today
+  static const Color amberText = Color(0xFFB45309);
+  static const Color amberSoft = Color(0xFFFFFBEB);
 
   // Typography & borders
   static const Color textPrimary = Color(0xFF0F172A);
@@ -36,7 +38,6 @@ class AppTheme {
   static const double cardRadius = 16.0;
   static const double minTouchTarget = 48.0;
 
-  /// Soft elevated diary card shadow
   static List<BoxShadow> get cardShadow => [
         BoxShadow(
           color: const Color(0xFF0F172A).withOpacity(0.05),
@@ -63,7 +64,8 @@ class AppTheme {
       color: color,
       decoration: decoration,
       decorationColor: color,
-      decorationThickness: decoration == TextDecoration.lineThrough ? 2.2 : null,
+      decorationThickness:
+          decoration == TextDecoration.lineThrough ? 2.2 : null,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
   }
@@ -77,8 +79,8 @@ class AppTheme {
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.primary,
         primary: AppColors.primary,
-        secondary: AppColors.milaGreen,
-        error: AppColors.diyaRed,
+        secondary: AppColors.green,
+        error: AppColors.red,
         surface: AppColors.surface,
         brightness: Brightness.light,
       ),
@@ -158,7 +160,8 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.background,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: AppColors.divider),
@@ -172,24 +175,10 @@ class AppTheme {
           borderSide: const BorderSide(color: AppColors.primary, width: 2),
         ),
         labelStyle: GoogleFonts.inter(
-          fontSize: 15,
-          fontWeight: FontWeight.w500,
-          color: AppColors.textSecondary,
-        ),
-      ),
-      chipTheme: ChipThemeData(
-        backgroundColor: AppColors.surface,
-        selectedColor: AppColors.primary,
-        side: const BorderSide(color: AppColors.divider),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-        labelStyle: GoogleFonts.inter(
           fontSize: 14,
           fontWeight: FontWeight.w600,
-          color: AppColors.textPrimary,
+          color: AppColors.textSecondary,
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       ),
       dividerTheme: const DividerThemeData(
         color: AppColors.divider,
