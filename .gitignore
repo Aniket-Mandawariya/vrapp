@@ -1,0 +1,19 @@
+# Flutter / Dart build artifacts
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+coverage/
+*.iml
+.idea/
+.vscode/
+
+# Generated platform files (created in CI or via `flutter create`)
+android/local.properties
+*.keystore
+key.properties
+
+# OS files
+.DS_Store
+Thumbs.db
