@@ -10,12 +10,17 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 -- 1. USERS TABLE (Simple 2-user PIN login: Vijay Kumar & Partner)
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.users (
-    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name       TEXT NOT NULL UNIQUE,
-    pin_code   TEXT NOT NULL CHECK (char_length(pin_code) = 4),
-    role       TEXT NOT NULL DEFAULT 'partner' CHECK (role IN ('owner', 'partner')),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name          TEXT NOT NULL UNIQUE,
+    pin_code      TEXT NOT NULL CHECK (char_length(pin_code) = 4),
+    role          TEXT NOT NULL DEFAULT 'partner' CHECK (role IN ('owner', 'partner')),
+    recovery_code TEXT NOT NULL DEFAULT '112233',
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Safe migration if users table already exists
+ALTER TABLE public.users
+    ADD COLUMN IF NOT EXISTS recovery_code TEXT NOT NULL DEFAULT '112233';
 
 -- ---------------------------------------------------------------------
 -- 2. LOANS TABLE (One row per loan with File Charge & EMI plan)
@@ -180,8 +185,8 @@ CREATE POLICY "installments_delete_all" ON public.installments
 -- ---------------------------------------------------------------------
 UPDATE public.users SET name = 'Vijay Kumar' WHERE name = 'Papa';
 
-INSERT INTO public.users (name, pin_code, role)
+INSERT INTO public.users (name, pin_code, role, recovery_code)
 VALUES
-    ('Vijay Kumar', '1234', 'owner'),
-    ('Partner', '5678', 'partner')
+    ('Vijay Kumar', '1234', 'owner', '112233'),
+    ('Partner', '5678', 'partner', '445566')
 ON CONFLICT (name) DO NOTHING;

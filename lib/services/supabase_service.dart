@@ -39,6 +39,7 @@ class SupabaseService extends ChangeNotifier {
   static const String _prefUserName = 'vr_jeevan_user_name';
   static const String _prefUserRole = 'vr_jeevan_user_role';
   static const String _prefUserPin = 'vr_jeevan_user_pin';
+  static const String _prefUserRecovery = 'vr_jeevan_user_recovery';
 
   final SupabaseClient _client = Supabase.instance.client;
 
@@ -76,12 +77,14 @@ class SupabaseService extends ChangeNotifier {
     final name = prefs.getString(_prefUserName);
     final role = prefs.getString(_prefUserRole);
     final pin = prefs.getString(_prefUserPin);
+    final recovery = prefs.getString(_prefUserRecovery);
     if (id != null && name != null && pin != null) {
       _currentUser = AppUser(
         id: id,
         name: name,
         pinCode: pin,
         role: role ?? 'partner',
+        recoveryCode: recovery ?? '112233',
       );
       notifyListeners();
     }
@@ -94,6 +97,7 @@ class SupabaseService extends ChangeNotifier {
     await prefs.setString(_prefUserName, user.name);
     await prefs.setString(_prefUserRole, user.role);
     await prefs.setString(_prefUserPin, user.pinCode);
+    await prefs.setString(_prefUserRecovery, user.recoveryCode);
     notifyListeners();
   }
 
@@ -104,6 +108,7 @@ class SupabaseService extends ChangeNotifier {
     await prefs.remove(_prefUserName);
     await prefs.remove(_prefUserRole);
     await prefs.remove(_prefUserPin);
+    await prefs.remove(_prefUserRecovery);
     notifyListeners();
   }
 
@@ -522,6 +527,39 @@ class SupabaseService extends ChangeNotifier {
     }
 
     notifyListeners();
+  }
+
+  /// Verify owner's PIN (so Owner can safely reset Partner's forgotten PIN).
+  bool verifyOwnerPin(String enteredPin) {
+    final owners = _users.where((u) => u.role == 'owner');
+    if (owners.isEmpty) return false;
+    return owners.first.pinCode == enteredPin;
+  }
+
+  /// Update a user's secret recovery key.
+  Future<AppUser> updateRecoveryCode({
+    required AppUser user,
+    required String newCode,
+  }) async {
+    final trimmed = newCode.trim();
+    if (trimmed.length < 4) {
+      throw ArgumentError('Recovery code must be at least 4 characters.');
+    }
+    final row = await _client
+        .from('users')
+        .update({'recovery_code': trimmed})
+        .eq('id', user.id)
+        .select()
+        .single();
+    final updated = AppUser.fromJson(row);
+    final idx = _users.indexWhere((u) => u.id == updated.id);
+    if (idx >= 0) _users[idx] = updated;
+    if (_currentUser?.id == updated.id) {
+      await saveLocalUser(updated);
+    } else {
+      notifyListeners();
+    }
+    return updated;
   }
 
   /// Update a user's 4-digit PIN (PIN Reset / Change PIN system).

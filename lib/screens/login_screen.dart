@@ -398,7 +398,10 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-/// Reusable 4-digit PIN Reset / Change PIN modal sheet.
+/// Reusable 2-step verified PIN Reset / Change PIN modal sheet.
+/// - Inside app (`requireCurrentPin == true`): verifies Current 4-digit PIN.
+/// - On Login screen (`requireCurrentPin == false`): strictly verifies identity
+///   using the account's Secret Recovery Key (or Owner PIN for Partner).
 class PinResetSheet extends StatefulWidget {
   final AppUser user;
   final bool requireCurrentPin;
@@ -415,17 +418,62 @@ class PinResetSheet extends StatefulWidget {
 
 class _PinResetSheetState extends State<PinResetSheet> {
   final _oldPinController = TextEditingController();
+  final _verifyController = TextEditingController();
   final _newPinController = TextEditingController();
   final _confirmPinController = TextEditingController();
+
+  bool _identityVerified = false;
+  bool _useOwnerPin = false;
   bool _saving = false;
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    // Inside the app we verify current PIN directly on the same step.
+    _identityVerified = widget.requireCurrentPin;
+  }
+
+  @override
   void dispose() {
     _oldPinController.dispose();
+    _verifyController.dispose();
     _newPinController.dispose();
     _confirmPinController.dispose();
     super.dispose();
+  }
+
+  void _verifyIdentity() {
+    final entered = _verifyController.text.trim();
+    if (entered.isEmpty) {
+      setState(() {
+        _error = _useOwnerPin
+            ? 'Please enter the Owner\'s 4-digit PIN.'
+            : 'Please enter your Secret Recovery Key.';
+      });
+      return;
+    }
+
+    final service = SupabaseService.instance;
+    final ok = _useOwnerPin
+        ? service.verifyOwnerPin(entered)
+        : (entered == widget.user.recoveryCode);
+
+    if (!ok) {
+      HapticFeedback.heavyImpact();
+      setState(() {
+        _error = _useOwnerPin
+            ? 'Incorrect Owner PIN. Verification failed.'
+            : 'Incorrect Recovery Key. Identity could not be verified.';
+      });
+      return;
+    }
+
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _identityVerified = true;
+      _error = null;
+    });
   }
 
   Future<void> _submit() async {
@@ -434,6 +482,7 @@ class _PinResetSheetState extends State<PinResetSheet> {
     final confirmPin = _confirmPinController.text.trim();
 
     if (widget.requireCurrentPin && oldPin != widget.user.pinCode) {
+      HapticFeedback.heavyImpact();
       setState(() => _error = 'Current PIN is incorrect.');
       return;
     }
@@ -469,6 +518,7 @@ class _PinResetSheetState extends State<PinResetSheet> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final isPartner = widget.user.role != 'owner';
 
     return Container(
       margin: const EdgeInsets.only(top: 40),
@@ -494,7 +544,11 @@ class _PinResetSheetState extends State<PinResetSheet> {
             ),
             const SizedBox(height: 16),
             Text(
-              widget.requireCurrentPin ? 'Change PIN' : 'Reset PIN',
+              widget.requireCurrentPin
+                  ? 'Change PIN'
+                  : (_identityVerified
+                      ? 'Set New PIN'
+                      : 'Verify Identity First'),
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 4),
@@ -506,75 +560,202 @@ class _PinResetSheetState extends State<PinResetSheet> {
                 color: AppColors.primary,
               ),
             ),
-            const SizedBox(height: 16),
-            if (widget.requireCurrentPin) ...[
+            const SizedBox(height: 14),
+
+            // STEP 1: Strict Identity Verification (for Forgot / Reset PIN)
+            if (!_identityVerified) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.amberSoft,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppColors.amber.withOpacity(0.45),
+                  ),
+                ),
+                child: Text(
+                  _useOwnerPin
+                      ? 'Enter the Owner (Vijay Kumar) 4-digit PIN to authorize resetting ${widget.user.name}\'s PIN.'
+                      : 'To prevent unauthorized access, enter your Secret Recovery Key before resetting your PIN.',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.amberText,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              if (isPartner) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: ChoiceChip(
+                        label: const Center(child: Text('Recovery Key')),
+                        selected: !_useOwnerPin,
+                        showCheckmark: false,
+                        onSelected: (_) => setState(() {
+                          _useOwnerPin = false;
+                          _verifyController.clear();
+                          _error = null;
+                        }),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ChoiceChip(
+                        label: const Center(child: Text('Owner PIN')),
+                        selected: _useOwnerPin,
+                        showCheckmark: false,
+                        onSelected: (_) => setState(() {
+                          _useOwnerPin = true;
+                          _verifyController.clear();
+                          _error = null;
+                        }),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ],
               TextField(
-                controller: _oldPinController,
+                controller: _verifyController,
+                obscureText: true,
+                keyboardType:
+                    _useOwnerPin ? TextInputType.number : TextInputType.text,
+                maxLength: _useOwnerPin ? 4 : 20,
+                inputFormatters: _useOwnerPin
+                    ? [FilteringTextInputFormatter.digitsOnly]
+                    : null,
+                decoration: InputDecoration(
+                  labelText: _useOwnerPin
+                      ? 'Owner 4-Digit PIN'
+                      : 'Secret Recovery Key',
+                  prefixIcon: Icon(_useOwnerPin
+                      ? Icons.admin_panel_settings_rounded
+                      : Icons.verified_user_rounded),
+                  counterText: '',
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  _error!,
+                  style: const TextStyle(
+                    color: AppColors.red,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 18),
+              SizedBox(
+                height: 52,
+                child: ElevatedButton.icon(
+                  onPressed: _verifyIdentity,
+                  icon: const Icon(Icons.verified_rounded),
+                  label: const Text('Verify Identity'),
+                ),
+              ),
+            ] else ...[
+              // STEP 2: Verified -> Allow setting a new PIN
+              if (!widget.requireCurrentPin)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 14),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: AppColors.greenSoft,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AppColors.green.withOpacity(0.4),
+                    ),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.check_circle_rounded,
+                          color: AppColors.green, size: 20),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Identity verified! You can now set a new PIN.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.green,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (widget.requireCurrentPin) ...[
+                TextField(
+                  controller: _oldPinController,
+                  obscureText: true,
+                  maxLength: 4,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(
+                    labelText: 'Current 4-Digit PIN',
+                    prefixIcon: Icon(Icons.lock_outline_rounded),
+                    counterText: '',
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              TextField(
+                controller: _newPinController,
                 obscureText: true,
                 maxLength: 4,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: const InputDecoration(
-                  labelText: 'Current 4-Digit PIN',
-                  prefixIcon: Icon(Icons.lock_outline_rounded),
+                  labelText: 'New 4-Digit PIN',
+                  prefixIcon: Icon(Icons.pin_rounded),
                   counterText: '',
                 ),
               ),
               const SizedBox(height: 12),
-            ],
-            TextField(
-              controller: _newPinController,
-              obscureText: true,
-              maxLength: 4,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(
-                labelText: 'New 4-Digit PIN',
-                prefixIcon: Icon(Icons.pin_rounded),
-                counterText: '',
+              TextField(
+                controller: _confirmPinController,
+                obscureText: true,
+                maxLength: 4,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'Confirm New PIN',
+                  prefixIcon: Icon(Icons.check_circle_outline_rounded),
+                  counterText: '',
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _confirmPinController,
-              obscureText: true,
-              maxLength: 4,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(
-                labelText: 'Confirm New PIN',
-                prefixIcon: Icon(Icons.check_circle_outline_rounded),
-                counterText: '',
-              ),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                _error!,
-                style: const TextStyle(
-                  color: AppColors.red,
-                  fontWeight: FontWeight.w700,
+              if (_error != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  _error!,
+                  style: const TextStyle(
+                    color: AppColors.red,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 18),
+              SizedBox(
+                height: 52,
+                child: ElevatedButton.icon(
+                  onPressed: _saving ? null : _submit,
+                  icon: _saving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.save_rounded),
+                  label: Text(_saving ? 'Saving...' : 'Save New PIN'),
                 ),
               ),
             ],
-            const SizedBox(height: 18),
-            SizedBox(
-              height: 52,
-              child: ElevatedButton.icon(
-                onPressed: _saving ? null : _submit,
-                icon: _saving
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.5,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.save_rounded),
-                label: Text(_saving ? 'Saving...' : 'Save New PIN'),
-              ),
-            ),
           ],
         ),
       ),

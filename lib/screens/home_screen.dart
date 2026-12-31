@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/app_user.dart';
 import '../models/installment.dart';
 import '../models/loan.dart';
 import '../services/supabase_service.dart';
@@ -337,6 +338,18 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 10),
             SizedBox(
               height: 50,
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  Navigator.of(ctx).pop();
+                  await _openRecoveryKeyDialog(context, service, user);
+                },
+                icon: const Icon(Icons.verified_user_outlined),
+                label: const Text('Set Secret Recovery Key'),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 50,
               child: ElevatedButton.icon(
                 onPressed: () async {
                   Navigator.of(ctx).pop();
@@ -345,6 +358,86 @@ class _HomeScreenState extends State<HomeScreen> {
                 icon: const Icon(Icons.switch_account_rounded),
                 label: const Text('Switch Profile / Sign Out'),
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openRecoveryKeyDialog(
+    BuildContext context,
+    SupabaseService service,
+    AppUser user,
+  ) async {
+    final pinCtrl = TextEditingController();
+    final keyCtrl = TextEditingController();
+    String? error;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Set Secret Recovery Key'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'This secret key is required to reset your PIN if you forget it.',
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: pinCtrl,
+                obscureText: true,
+                maxLength: 4,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Current 4-Digit PIN',
+                  counterText: '',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: keyCtrl,
+                obscureText: true,
+                decoration: InputDecoration(
+                  labelText: 'New Recovery Key (min 4 chars)',
+                  errorText: error,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                if (pinCtrl.text.trim() != user.pinCode) {
+                  setDialogState(() => error = 'Incorrect current PIN');
+                  return;
+                }
+                if (keyCtrl.text.trim().length < 4) {
+                  setDialogState(() => error = 'Enter at least 4 characters');
+                  return;
+                }
+                await service.updateRecoveryCode(
+                  user: user,
+                  newCode: keyCtrl.text.trim(),
+                );
+                if (ctx.mounted) Navigator.of(ctx).pop();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Recovery Key updated!'),
+                      backgroundColor: AppColors.green,
+                    ),
+                  );
+                }
+              },
+              child: const Text('Save Key'),
             ),
           ],
         ),
