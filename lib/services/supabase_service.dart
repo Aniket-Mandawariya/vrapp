@@ -590,6 +590,34 @@ class SupabaseService extends ChangeNotifier {
     return updated;
   }
 
+  /// Update customer profile details on an existing loan without altering EMI math.
+  Future<Loan> updateLoanProfile({
+    required String loanId,
+    required String customerName,
+    required String phone,
+    String? guarantorName,
+  }) async {
+    final row = await _client
+        .from('loans')
+        .update({
+          'customer_name': customerName.trim(),
+          'phone': phone.trim(),
+          'guarantor_name':
+              (guarantorName != null && guarantorName.trim().isNotEmpty)
+                  ? guarantorName.trim()
+                  : null,
+        })
+        .eq('id', loanId)
+        .select()
+        .single();
+
+    final updated = Loan.fromJson(row);
+    final idx = _loans.indexWhere((l) => l.id == updated.id);
+    if (idx >= 0) _loans[idx] = updated;
+    notifyListeners();
+    return updated;
+  }
+
   /// Smart permanent loan deletion: deletes child installments first, then loan.
   Future<void> deleteLoanPermanently(String loanId) async {
     await _client.from('installments').delete().eq('loan_id', loanId);

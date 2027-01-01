@@ -84,7 +84,9 @@ class LoanDetailScreen extends StatelessWidget {
               PopupMenuButton<String>(
                 icon: const Icon(Icons.more_vert_rounded),
                 onSelected: (value) async {
-                  if (value == 'toggle_status') {
+                  if (value == 'edit') {
+                    await _openEditProfileSheet(context, service, loan);
+                  } else if (value == 'toggle_status') {
                     final next = loan.isActive ? 'closed' : 'active';
                     await _confirmToggleStatus(context, service, loan, next);
                   } else if (value == 'delete') {
@@ -92,6 +94,20 @@ class LoanDetailScreen extends StatelessWidget {
                   }
                 },
                 itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'edit',
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.edit_outlined,
+                          size: 20,
+                          color: AppColors.primary,
+                        ),
+                        SizedBox(width: 10),
+                        Text('Edit Loan Profile'),
+                      ],
+                    ),
+                  ),
                   PopupMenuItem(
                     value: 'toggle_status',
                     child: Row(
@@ -257,6 +273,173 @@ class LoanDetailScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  Future<void> _openEditProfileSheet(
+    BuildContext context,
+    SupabaseService service,
+    Loan loan,
+  ) async {
+    final nameCtrl = TextEditingController(text: loan.customerName);
+    final phoneCtrl = TextEditingController(text: loan.phone);
+    final guarantorCtrl =
+        TextEditingController(text: loan.guarantorName ?? '');
+    bool saving = false;
+    String? error;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
+          return Container(
+            margin: const EdgeInsets.only(top: 40),
+            padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottomInset),
+            decoration: const BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: AppColors.divider,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Edit Loan Profile',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Update customer details. Existing EMI schedule stays safe.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: nameCtrl,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      labelText: 'Customer Name *',
+                      prefixIcon: Icon(Icons.person_rounded),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: phoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[\d+\s-]')),
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: 'Mobile Number *',
+                      prefixIcon: Icon(Icons.phone_rounded),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: guarantorCtrl,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      labelText: 'Guarantor Name (Optional)',
+                      prefixIcon: Icon(Icons.verified_user_outlined),
+                    ),
+                  ),
+                  if (error != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      error!,
+                      style: const TextStyle(
+                        color: AppColors.red,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    height: 52,
+                    child: ElevatedButton.icon(
+                      onPressed: saving
+                          ? null
+                          : () async {
+                              final name = nameCtrl.text.trim();
+                              final phone = phoneCtrl.text.trim();
+                              final digits =
+                                  phone.replaceAll(RegExp(r'\D'), '');
+                              if (name.isEmpty) {
+                                setSheetState(
+                                    () => error = 'Enter customer name.');
+                                return;
+                              }
+                              if (digits.length < 10) {
+                                setSheetState(() =>
+                                    error = 'Enter a valid 10-digit number.');
+                                return;
+                              }
+
+                              setSheetState(() {
+                                saving = true;
+                                error = null;
+                              });
+
+                              try {
+                                await service.updateLoanProfile(
+                                  loanId: loan.id,
+                                  customerName: name,
+                                  phone: phone,
+                                  guarantorName: guarantorCtrl.text,
+                                );
+                                HapticFeedback.mediumImpact();
+                                if (ctx.mounted) Navigator.of(ctx).pop();
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Loan profile updated!'),
+                                      backgroundColor: AppColors.green,
+                                    ),
+                                  );
+                                }
+                              } catch (e) {
+                                setSheetState(() {
+                                  saving = false;
+                                  error = 'Update failed: $e';
+                                });
+                              }
+                            },
+                      icon: saving
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.save_rounded),
+                      label: Text(saving ? 'Saving...' : 'Save Changes'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
